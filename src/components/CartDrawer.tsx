@@ -8,7 +8,7 @@ import { useCart } from '@/context/CartContext';
 import { formatNaira } from '@/lib/formatters';
 import styles from './CartDrawer.module.css';
 
-const FREE_SHIPPING_THRESHOLD_KOBO = 8500000; // ₦85,000
+const FREE_SHIPPING_THRESHOLD_KOBO = 12000000; // ₦120,000
 
 export default function CartDrawer() {
   const pathname = usePathname();

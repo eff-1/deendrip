@@ -1,8 +1,9 @@
 import React from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { getOrderByReferenceAsync } from '@/lib/db';
+import { getOrderByReferenceAsync, updateOrderPayment } from '@/lib/db';
 import { formatNaira, formatDate } from '@/lib/formatters';
+import { sendOrderConfirmationEmail, sendAdminOrderAlertEmail } from '@/lib/email';
 import DeliveryTrackingMap from '@/components/DeliveryTrackingMap';
 import styles from './order.module.css';
 
@@ -10,14 +11,41 @@ export const dynamic = 'force-dynamic';
 
 export default async function OrderConfirmationPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ reference: string }>;
+  searchParams?: Promise<{ reference?: string; trxref?: string }>;
 }) {
   const { reference } = await params;
-  const order = await getOrderByReferenceAsync(reference);
+  const sParams = searchParams ? await searchParams : {};
+  let order = await getOrderByReferenceAsync(reference);
 
   if (!order) {
     notFound();
+  }
+
+  // Auto-verify with Paystack if returning from external redirect (e.g. 3D Secure / USSD)
+  if (order.paymentStatus !== 'paid' && process.env.PAYSTACK_SECRET_KEY) {
+    const paystackRef = sParams.reference || sParams.trxref || order.orderReference;
+    try {
+      const res = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(paystackRef)}`, {
+        headers: {
+          Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}`,
+        },
+      });
+      const data = await res.json();
+      if (data.status && data.data?.status === 'success' && data.data?.amount === order.totalKobo) {
+        updateOrderPayment(order.orderReference, 'paid', paystackRef);
+        const refreshed = await getOrderByReferenceAsync(reference);
+        if (refreshed) {
+          order = refreshed;
+          sendOrderConfirmationEmail(order).catch(console.error);
+          sendAdminOrderAlertEmail(order).catch(console.error);
+        }
+      }
+    } catch (err) {
+      console.warn('Paystack auto-verify on return warning:', err);
+    }
   }
 
   const isPaid = order.paymentStatus === 'paid';

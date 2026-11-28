@@ -131,7 +131,7 @@ export function generateSeedData() {
       });
     }
 
-    const deliveryFee = subtotal >= 8500000 ? 0 : 350000;
+    const deliveryFee = subtotal >= 12000000 ? 0 : 350000;
     const total = subtotal + deliveryFee;
     const createdAt = new Date(Date.now() - (60 - i) * 86400000 * 0.8).toISOString();
     const trackingNumber = (stage === 'shipped' || stage === 'delivered') ? `GIG-NG-${884000 + i}` : undefined;

@@ -115,14 +115,14 @@ export default function CandleDropSection({ products }: CandleDropSectionProps) 
               const primaryImage = isCargoPants
                 ? {
                     ...rawPrimary,
-                    imageUrl: '/assets/products/multi-colored-jean-cargo-pants-featured.png',
-                    altText: 'Multi colored Jean cargo pants - AW26 Drop View'
+                    imageUrl: '/assets/products/multi-colored-jean-cargo-pants-plain.jpg',
+                    altText: 'Multi colored Jean cargo pants - Studio Plain View'
                   }
                 : isTruckerCap
                 ? {
                     ...rawPrimary,
-                    imageUrl: '/assets/products/multi-colored-foam-truckers-featured.jpg',
-                    altText: 'Multi colored foam truckers - AW26 Drop View'
+                    imageUrl: '/assets/products/multi-colored-foam-truckers-plain.jpg',
+                    altText: 'Multi colored foam truckers - Studio Plain View'
                   }
                 : rawPrimary;
 

@@ -26,7 +26,7 @@ export default function FaqPage() {
     },
     {
       q: 'Do you offer free delivery?',
-      a: 'Yes! All Lagos deliveries qualify for 100% FREE shipping whenever your order subtotal is ₦85,000 or more.',
+      a: 'Yes! All Lagos deliveries qualify for 100% FREE shipping whenever your order subtotal is ₦120,000 or more.',
     },
     {
       q: 'What should I do if an item is sold out?',

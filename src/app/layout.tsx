@@ -55,7 +55,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" data-theme="dark" data-scroll-behavior="smooth" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable}`}>
+    <html lang="en" data-theme="light" data-scroll-behavior="smooth" suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable}`}>
       <head>
         <script
           dangerouslySetInnerHTML={{
@@ -63,10 +63,10 @@ export default function RootLayout({
               (function() {
                 try {
                   var stored = localStorage.getItem('deendrip_theme_v1');
-                  if (stored === 'light') {
-                    document.documentElement.setAttribute('data-theme', 'light');
-                  } else {
+                  if (stored === 'dark') {
                     document.documentElement.setAttribute('data-theme', 'dark');
+                  } else {
+                    document.documentElement.setAttribute('data-theme', 'light');
                   }
                 } catch(e) {}
               })();

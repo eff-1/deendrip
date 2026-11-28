@@ -20,10 +20,10 @@ const ACTIVE_VOUCHERS: VoucherItem[] = [
     id: 'voucher-1',
     code: 'FREESHIP',
     category: 'Logistics Drop',
-    badge: 'AUTO-APPLIED ₦85K+',
+    badge: 'AUTO-APPLIED ₦120K+',
     discount: 'FREE LAGOS DELIVERY',
-    description: 'Tracked door-to-door delivery across all Lagos State zones on qualifying orders ₦85,000 and above.',
-    minSpend: 'Min. spend: ₦85,000',
+    description: 'Tracked door-to-door delivery across all Lagos State zones on qualifying orders ₦120,000 and above.',
+    minSpend: 'Min. spend: ₦120,000',
     expiry: 'AW-26 Drop Season',
   },
   {
@@ -145,7 +145,7 @@ export default function VouchersPage() {
               <div className={styles.stepNum}>3</div>
               <div className={styles.stepText}>
                 <h4>Checkout</h4>
-                <p>Enter the code during checkout or enjoy automatic free Lagos delivery on orders ₦85,000+.</p>
+                <p>Enter the code during checkout or enjoy automatic free Lagos delivery on orders ₦120,000+.</p>
               </div>
             </div>
           </div>

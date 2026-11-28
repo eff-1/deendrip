@@ -16,7 +16,7 @@ export default function ShippingPage() {
         </h1>
 
         <div style={{ padding: 'var(--space-4) var(--space-6)', backgroundColor: 'var(--bg-secondary)', border: '1px solid var(--border-light)', borderRadius: 'var(--radius-xs)', marginBottom: 'var(--space-8)', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-          <strong>Lagos Hub Dispatch:</strong> All orders are packaged with custom Deen Drip dust-bags and tamper-proof security tags from our Lagos fulfillment studio. Free delivery automatically activates on Lagos orders over ₦85,000.
+          <strong>Lagos Hub Dispatch:</strong> All orders are packaged with custom Deen Drip dust-bags and tamper-proof security tags from our Lagos fulfillment studio. Free delivery automatically activates on Lagos orders over ₦120,000.
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-10)', color: 'var(--text-secondary)', lineHeight: '1.7' }}>
@@ -69,7 +69,7 @@ export default function ShippingPage() {
               </table>
             </div>
             <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-              * <strong>Free Lagos Shipping Promo:</strong> All Lagos orders of <strong>₦85,000 and above</strong> automatically receive 100% free delivery.
+              * <strong>Free Lagos Shipping Promo:</strong> All Lagos orders of <strong>₦120,000 and above</strong> automatically receive 100% free delivery.
             </p>
           </section>
 

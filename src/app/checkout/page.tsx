@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import Script from 'next/script';
 import { useRouter } from 'next/navigation';
 import { useCart } from '@/context/CartContext';
 import { formatNaira } from '@/lib/formatters';
@@ -13,6 +14,26 @@ import {
 } from '@/lib/shipping';
 import AddressAutocompleteInput from '@/components/AddressAutocompleteInput';
 import styles from './checkout.module.css';
+
+declare global {
+  interface Window {
+    PaystackPop?: {
+      setup: (options: {
+        key: string;
+        email: string;
+        amount: number;
+        currency?: string;
+        ref: string;
+        channels?: string[];
+        metadata?: Record<string, unknown>;
+        callback: (response: { reference: string; status: string }) => void;
+        onClose: () => void;
+      }) => {
+        openIframe: () => void;
+      };
+    };
+  }
+}
 
 interface CustomerSession {
   id?: string;
@@ -250,24 +271,86 @@ export default function CheckoutPage() {
         throw new Error(data.error || 'Failed to initialize order');
       }
 
-      // 2. Authorize payment (simulation / Paystack verified gateway)
-      const verifyRes = await fetch('/api/payment/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          orderReference: data.orderReference,
-          paymentReference: `pay_${Date.now()}_sim`,
-        }),
-      });
+      // 2. Authorize payment (Paystack Popup / Verified Gateway)
+      const paystackKey = process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY;
 
-      const verifyData = await verifyRes.json();
-      if (!verifyRes.ok) {
-        throw new Error(verifyData.error || 'Payment verification failed');
+      if (paystackKey && typeof window !== 'undefined' && window.PaystackPop) {
+        const handler = window.PaystackPop.setup({
+          key: paystackKey,
+          email: data.customerEmail,
+          amount: data.totalKobo,
+          currency: 'NGN',
+          ref: data.orderReference,
+          channels: ['card', 'bank', 'ussd', 'qr', 'mobile_money', 'bank_transfer'],
+          metadata: {
+            custom_fields: [
+              {
+                display_name: 'Customer Name',
+                variable_name: 'customer_name',
+                value: customerName,
+              },
+              {
+                display_name: 'Phone Number',
+                variable_name: 'phone_number',
+                value: customerPhone,
+              },
+              {
+                display_name: 'Delivery Address',
+                variable_name: 'delivery_address',
+                value: `${deliveryAddress}, ${deliveryCity}, ${deliveryState}`,
+              },
+            ],
+            orderReference: data.orderReference,
+          },
+          callback: async (response) => {
+            try {
+              const verifyRes = await fetch('/api/payment/verify', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  orderReference: data.orderReference,
+                  paymentReference: response.reference,
+                }),
+              });
+
+              const verifyData = await verifyRes.json();
+              if (!verifyRes.ok) {
+                throw new Error(verifyData.error || 'Payment verification failed');
+              }
+
+              clearCart();
+              router.push(`/order/${data.orderReference}`);
+            } catch (vErr: unknown) {
+              setErrorMessage(vErr instanceof Error ? vErr.message : 'Failed to verify payment');
+              setIsSubmitting(false);
+            }
+          },
+          onClose: () => {
+            setIsSubmitting(false);
+            setErrorMessage('Payment window was closed. Your order details are saved — tap below to retry payment.');
+          },
+        });
+
+        handler.openIframe();
+      } else {
+        // Fallback / simulation mode if Paystack keys are not yet configured in environment
+        const verifyRes = await fetch('/api/payment/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            orderReference: data.orderReference,
+            paymentReference: `pay_${Date.now()}_sim`,
+          }),
+        });
+
+        const verifyData = await verifyRes.json();
+        if (!verifyRes.ok) {
+          throw new Error(verifyData.error || 'Payment verification failed');
+        }
+
+        clearCart();
+        router.push(`/order/${data.orderReference}`);
       }
-
-      // Clear bag and route to order confirmation
-      clearCart();
-      router.push(`/order/${data.orderReference}`);
     } catch (err: unknown) {
       setErrorMessage(err instanceof Error ? err.message : 'An error occurred during checkout');
       setIsSubmitting(false);
@@ -276,6 +359,7 @@ export default function CheckoutPage() {
 
   return (
     <div className={styles.pageRoot}>
+      <Script src="https://js.paystack.co/v1/inline.js" strategy="lazyOnload" />
       <div className={styles.innerWrapper}>
 
         {/* Top Mobile Collapsible Order Summary Bar */}

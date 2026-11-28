@@ -236,7 +236,7 @@ export default function Navbar() {
               aria-label="View Active Vouchers & Promo Drops"
             >
               <span className={styles.announcementHighlight}>FREE LAGOS DELIVERY</span>
-              <span>ON ORDERS OVER ₦85,000 •</span>
+              <span>ON ORDERS OVER ₦120,000 •</span>
               <span className={styles.announcementAction}>3 ACTIVE PROMOS LIVE →</span>
             </Link>
             <button

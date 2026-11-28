@@ -15,7 +15,7 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 const THEME_STORAGE_KEY = 'deendrip_theme_v1';
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<Theme>('dark');
+  const [theme, setThemeState] = useState<Theme>('light');
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -26,9 +26,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         setThemeState(storedTheme);
         document.documentElement.setAttribute('data-theme', storedTheme);
       } else {
-        // Default to streetwear dark aesthetic
-        setThemeState('dark');
-        document.documentElement.setAttribute('data-theme', 'dark');
+        // Default to clean white/light aesthetic
+        setThemeState('light');
+        document.documentElement.setAttribute('data-theme', 'light');
       }
     } catch {
       // LocalStorage access restricted

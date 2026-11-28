@@ -330,7 +330,7 @@ function seedDeliveryZones(db: DatabaseSync) {
     INSERT INTO delivery_zones (id, zone_name, state_match, fee_kobo, free_threshold_kobo, is_active, sort_order, updated_at)
     VALUES (?, ?, ?, ?, ?, 1, ?, ?)
   `);
-  insertZone.run('zone-lagos', 'Lagos', 'lagos', 350000, 8500000, 1, now);
+  insertZone.run('zone-lagos', 'Lagos', 'lagos', 350000, 12000000, 1, now);
   insertZone.run('zone-nationwide', 'Nationwide', '__nationwide__', 650000, null, 2, now);
 }
 
@@ -340,7 +340,7 @@ function seedStoreSettings(db: DatabaseSync) {
   const now = new Date().toISOString();
   const upsert = db.prepare('INSERT OR IGNORE INTO store_settings (key, value, updated_at) VALUES (?, ?, ?)');
   upsert.run('store_name', 'Deen Drip', now);
-  upsert.run('announcement_bar', 'FREE delivery on Lagos orders above ₦85,000 · Shop the AW26 Drop', now);
+  upsert.run('announcement_bar', 'FREE delivery on Lagos orders above ₦120,000 · Shop the AW26 Drop', now);
   upsert.run('announcement_bar_enabled', '1', now);
   upsert.run('support_email', 'orders@deendrip.com', now);
   upsert.run('support_phone', '', now);

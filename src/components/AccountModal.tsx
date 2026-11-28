@@ -82,7 +82,7 @@ export default function AccountModal({
 
     const displayName = email.split('@')[0];
     const formattedName = displayName.charAt(0).toUpperCase() + displayName.slice(1);
-    
+
     // Check if there is existing stored info for this email
     let user: Customer = {
       name: formattedName,
@@ -98,7 +98,7 @@ export default function AccountModal({
         }
       }
       localStorage.setItem('deendrip_customer', JSON.stringify(user));
-    } catch {}
+    } catch { }
 
     setCustomer(user);
     if (onCustomerChange) onCustomerChange(user.name);
@@ -143,7 +143,7 @@ export default function AccountModal({
     setCustomer(user);
     try {
       localStorage.setItem('deendrip_customer', JSON.stringify(user));
-    } catch {}
+    } catch { }
 
     if (onCustomerChange) onCustomerChange(user.name);
     setSuccessMsg('Welcome to Deen Drip family! Account created.');
@@ -157,7 +157,7 @@ export default function AccountModal({
     setCustomer(null);
     try {
       localStorage.removeItem('deendrip_customer');
-    } catch {}
+    } catch { }
     if (onCustomerChange) onCustomerChange(null);
     setSuccessMsg('Signed out successfully.');
     setTimeout(() => {
@@ -170,7 +170,7 @@ export default function AccountModal({
       navigator.clipboard.writeText(code);
       setCopiedVoucher(code);
       setTimeout(() => setCopiedVoucher(null), 2000);
-    } catch {}
+    } catch { }
   };
 
   if (!isOpen) return null;
@@ -221,10 +221,10 @@ export default function AccountModal({
                 <span className={styles.statNum}>{wishlistCount}</span>
                 <span className={styles.statLabel}>Saved Items</span>
               </Link>
-              <Link href="/vouchers" onClick={onClose} className={styles.statBox}>
-                <span className={styles.statNum}>3</span>
+              <div className={styles.statBox}>
+                <span className={styles.statNum}>2</span>
                 <span className={styles.statLabel}>Active Vouchers</span>
-              </Link>
+              </div>
             </div>
 
             {/* Saved Delivery Info */}
@@ -246,20 +246,8 @@ export default function AccountModal({
 
             {/* Member Exclusive Vouchers */}
             <div className={styles.voucherSection}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem' }}>
-                <span className={styles.infoSectionTitle}>Your Active Member Vouchers (3)</span>
-                <Link href="/vouchers" onClick={onClose} style={{ fontSize: '0.74rem', color: 'var(--accent-primary)', textDecoration: 'none', fontWeight: 700 }}>
-                  View All Terms →
-                </Link>
-              </div>
+              <span className={styles.infoSectionTitle}>Your Active Member Vouchers</span>
               <div className={styles.voucherGrid}>
-                <div className={styles.voucherCard} onClick={() => copyCode('FREESHIP')}>
-                  <div className={styles.voucherCode}>FREESHIP</div>
-                  <div className={styles.voucherDesc}>Free Lagos delivery (₦85k+)</div>
-                  <button type="button" className={styles.voucherCopyBtn}>
-                    {copiedVoucher === 'FREESHIP' ? 'COPIED ✓' : 'TAP TO COPY'}
-                  </button>
-                </div>
                 <div className={styles.voucherCard} onClick={() => copyCode('DEEN10')}>
                   <div className={styles.voucherCode}>DEEN10</div>
                   <div className={styles.voucherDesc}>10% OFF on all items</div>
@@ -267,11 +255,11 @@ export default function AccountModal({
                     {copiedVoucher === 'DEEN10' ? 'COPIED ✓' : 'TAP TO COPY'}
                   </button>
                 </div>
-                <div className={styles.voucherCard} onClick={() => copyCode('DRIPVIP')}>
-                  <div className={styles.voucherCode}>DRIPVIP</div>
-                  <div className={styles.voucherDesc}>₦5,000 OFF on orders ₦100k+</div>
+                <div className={styles.voucherCard} onClick={() => copyCode('FREESHIP')}>
+                  <div className={styles.voucherCode}>FREESHIP</div>
+                  <div className={styles.voucherDesc}>Free Lagos delivery (₦120k+)</div>
                   <button type="button" className={styles.voucherCopyBtn}>
-                    {copiedVoucher === 'DRIPVIP' ? 'COPIED ✓' : 'TAP TO COPY'}
+                    {copiedVoucher === 'FREESHIP' ? 'COPIED ✓' : 'TAP TO COPY'}
                   </button>
                 </div>
               </div>
@@ -279,10 +267,7 @@ export default function AccountModal({
 
             {/* Quick Actions */}
             <div className={styles.profileActions}>
-              <Link href="/orders" onClick={onClose} className="btn btn-sky btn-sm" style={{ width: '100%', justifyContent: 'center' }}>
-                Track Orders & Delivery Status ↗
-              </Link>
-              <Link href="/shop" onClick={onClose} className="btn btn-outline btn-sm" style={{ width: '100%', justifyContent: 'center' }}>
+              <Link href="/shop" onClick={onClose} className="btn btn-sky btn-sm" style={{ width: '100%', justifyContent: 'center' }}>
                 Shop Latest AW-26 Drops →
               </Link>
               <Link href="/wishlist" onClick={onClose} className="btn btn-outline btn-sm" style={{ width: '100%', justifyContent: 'center' }}>

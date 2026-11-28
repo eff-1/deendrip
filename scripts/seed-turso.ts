@@ -286,7 +286,7 @@ async function initTurso() {
 
   // 5. Seed Delivery Zones
   const defaultZones = [
-    { id: 'zone-lagos', name: 'Lagos Fast Track', state: 'Lagos', fee: 300000, freeThreshold: 8500000, sort: 1 },
+    { id: 'zone-lagos', name: 'Lagos Fast Track', state: 'Lagos', fee: 300000, freeThreshold: 12000000, sort: 1 },
     { id: 'zone-abuja', name: 'Abuja & FCT', state: 'Abuja,FCT', fee: 450000, freeThreshold: 12000000, sort: 2 },
     { id: 'zone-rivers', name: 'Rivers & South-South', state: 'Rivers,Delta,Edo,Bayelsa,Akwa Ibom,Cross River', fee: 550000, freeThreshold: 15000000, sort: 3 },
     { id: 'zone-southwest', name: 'South West Express', state: 'Ogun,Oyo,Osun,Ondo,Ekiti', fee: 350000, freeThreshold: 10000000, sort: 4 },

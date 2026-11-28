@@ -500,33 +500,34 @@ export const initialProducts: SeedProduct[] = [
   {
     "id": "prod-hoodie-jalab-brown",
     "slug": "hoodie-jalab-brown",
-    "name": "Hoodie jalab brown",
-    "description": "Pre orders only. Groundbreaking fusion of the traditional Jalabiya silhouette with heavyweight street hoodie tailoring. Custom dropped shoulders, deep hood, and flowing split-hem lines in rich earth brown.",
+    "name": "Sahari Line Hoodie Jalab - Camel Tan",
+    "description": "The pinnacle of modest streetwear luxury in rich camel sand with a deep chocolate brown hood. The Sahari Line Hoodie Jalab seamlessly merges an elongated traditional Jalabiya flowing silhouette with ultra-heavyweight 450 GSM street hoodie tailoring. Custom split side-hems, zippered chest placket, dual artisanal tassels, and deep double-layered hood.",
     "category": "hoodies-polos",
     "priceKobo": 4000000,
     "isPublished": true,
     "isFeatured": true,
     "isNewDrop": true,
     "details": {
-      "material": "400 GSM Combed Fleece & Technical Cotton Blend",
-      "fit": "Full length relaxed Jalabiya hoodie cut",
-      "weight": "400 GSM",
+      "material": "450 GSM Heavyweight Combed Cotton & Fleece Blend",
+      "fit": "Elongated streetwear Jalabiya drape with dropped shoulders",
+      "weight": "450 GSM Ultra-Heavyweight",
       "care": [
         "Machine wash cold gentle",
         "Hang dry only"
       ],
       "features": [
-        "Deep street hood",
-        "Jalabiya length profile",
-        "Dual side seam pockets",
-        "Pre-orders only allocation"
+        "Deep chocolate brown architectural street hood",
+        "Jalabiya length silhouette in warm camel tan",
+        "Dual hand-finished tassel cord pulls",
+        "Reinforced split side-hem vents for fluid movement",
+        "Dual side seam pockets"
       ]
     },
     "images": [
       {
         "id": "img-hd-jlb-1",
         "imageUrl": "/assets/products/hoodie-jalab-brown.jpeg",
-        "altText": "Hoodie jalab brown - Flat lay view",
+        "altText": "Sahari Line Hoodie Jalab Camel Tan - Garment Flat Lay",
         "isPrimary": true,
         "isAlternate": false,
         "sortOrder": 0
@@ -534,7 +535,7 @@ export const initialProducts: SeedProduct[] = [
       {
         "id": "img-hd-jlb-2",
         "imageUrl": "/assets/products/hoodie-jalab-brown-model.jpeg",
-        "altText": "Hoodie jalab brown - Model on street",
+        "altText": "Sahari Line Hoodie Jalab Camel Tan - On Model Street View",
         "isPrimary": false,
         "isAlternate": true,
         "sortOrder": 1
@@ -542,7 +543,7 @@ export const initialProducts: SeedProduct[] = [
       {
         "id": "img-hd-jlb-3",
         "imageUrl": "/assets/products/hoodie-jalab-brown-model2.jpeg",
-        "altText": "Hoodie jalab brown - Model hood up view",
+        "altText": "Sahari Line Hoodie Jalab Camel Tan - Model Hood Up View",
         "isPrimary": false,
         "isAlternate": false,
         "sortOrder": 2
@@ -552,9 +553,9 @@ export const initialProducts: SeedProduct[] = [
       {
         "id": "var-hd-jlb-pre",
         "size": "Pre-Order (M - XL)",
-        "color": "Earth Brown",
+        "color": "Camel Tan",
         "stockQuantity": 50,
-        "sku": "DD-JALAB-BRN-PRE"
+        "sku": "DD-JALAB-CAMEL-PRE"
       }
     ]
   },
@@ -853,20 +854,28 @@ export const initialProducts: SeedProduct[] = [
     },
     "images": [
       {
-        "id": "img-mc-trk1-1",
-        "imageUrl": "/assets/products/multi-colored-foam-truckers.jpg",
-        "altText": "Multi colored foam truckers Style 1 - Flat cap",
+        "id": "img-mc-trk1-plain",
+        "imageUrl": "/assets/products/multi-colored-foam-truckers-plain.jpg",
+        "altText": "Multi colored foam truckers Style 1 - Studio plain view",
         "isPrimary": true,
         "isAlternate": false,
         "sortOrder": 0
+      },
+      {
+        "id": "img-mc-trk1-1",
+        "imageUrl": "/assets/products/multi-colored-foam-truckers.jpg",
+        "altText": "Multi colored foam truckers Style 1 - Flat cap",
+        "isPrimary": false,
+        "isAlternate": true,
+        "sortOrder": 1
       },
       {
         "id": "img-mc-trk1-2",
         "imageUrl": "/assets/products/multi-colored-foam-truckers-model-male.jpeg",
         "altText": "Multi colored foam truckers Style 1 - Male model",
         "isPrimary": false,
-        "isAlternate": true,
-        "sortOrder": 1
+        "isAlternate": false,
+        "sortOrder": 2
       },
       {
         "id": "img-mc-trk1-3",
@@ -874,7 +883,7 @@ export const initialProducts: SeedProduct[] = [
         "altText": "Multi colored foam truckers Style 1 - Female model",
         "isPrimary": false,
         "isAlternate": false,
-        "sortOrder": 2
+        "sortOrder": 3
       }
     ],
     "variants": [
@@ -1142,20 +1151,28 @@ export const initialProducts: SeedProduct[] = [
     },
     "images": [
       {
-        "id": "img-mc-jnc-1-1",
-        "imageUrl": "/assets/products/multi-colored-jean-cargo-pants.jpeg",
-        "altText": "Multi colored Jean cargo pants Style 1 - Front view",
+        "id": "img-mc-jnc-1-plain",
+        "imageUrl": "/assets/products/multi-colored-jean-cargo-pants-plain.jpg",
+        "altText": "Multi colored Jean cargo pants Style 1 - Mannequin studio view",
         "isPrimary": true,
         "isAlternate": false,
         "sortOrder": 0
+      },
+      {
+        "id": "img-mc-jnc-1-1",
+        "imageUrl": "/assets/products/multi-colored-jean-cargo-pants.jpeg",
+        "altText": "Multi colored Jean cargo pants Style 1 - Front view",
+        "isPrimary": false,
+        "isAlternate": true,
+        "sortOrder": 1
       },
       {
         "id": "img-mc-jnc-1-2",
         "imageUrl": "/assets/products/multi-colored-jean-cargo-pants-side.jpeg",
         "altText": "Multi colored Jean cargo pants Style 1 - Side pocket view",
         "isPrimary": false,
-        "isAlternate": true,
-        "sortOrder": 1
+        "isAlternate": false,
+        "sortOrder": 2
       },
       {
         "id": "img-mc-jnc-1-3",
@@ -1163,7 +1180,7 @@ export const initialProducts: SeedProduct[] = [
         "altText": "Multi colored Jean cargo pants Style 1 - Back pocket view",
         "isPrimary": false,
         "isAlternate": false,
-        "sortOrder": 2
+        "sortOrder": 3
       }
     ],
     "variants": [

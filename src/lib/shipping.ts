@@ -2,7 +2,7 @@
  * DEEN DRIP SHIPPING & LOGISTICS ENGINE
  * 
  * Supports:
- * 1. Within Lagos Delivery (Zoned by area / any place inserted, with free delivery over ₦85,000)
+ * 1. Within Lagos Delivery (Zoned by area / any place inserted, with free delivery over ₦120,000)
  * 2. South West & Near Cities (Benin Rate Card: SW States, Ilorin, Warri, Benin City)
  * 3. Abuja, Northern, Eastern & South-South States (Abuja Rate Card: North, East, SS, Asaba)
  * 4. Weight-based progressive tier calculation (0.5kg up to 10kg+)
@@ -105,7 +105,7 @@ export const LAGOS_AREA_ZONES: LagosAreaZone[] = [
 ];
 
 export const LAGOS_DEFAULT_FEE_NAIRA = 3500;
-export const LAGOS_FREE_DELIVERY_THRESHOLD_KOBO = 8500000; // ₦85,000
+export const LAGOS_FREE_DELIVERY_THRESHOLD_KOBO = 12000000; // ₦120,000
 
 // -------------------------------------------------------------
 // State & City Classification Lists
@@ -374,7 +374,7 @@ export function calculateOrderShipping({
         isFreeDelivery: true,
         weightKg: roundedWeight,
         weightBracketLabel: `${roundedWeight} KG`,
-        notes: 'Qualifies for Free Lagos Delivery (Orders over ₦85,000)',
+        notes: 'Qualifies for Free Lagos Delivery (Orders over ₦120,000)',
       };
     }
 

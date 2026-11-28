@@ -25,7 +25,10 @@ const COLOR_HEX_MAP: Record<string, string> = {
   'heather grey': '#94a3b8',
   'grey': '#64748b',
   'chocolate brown': '#3e2723',
-  'earth brown': '#4e3321',
+  'earth brown': '#a57858',
+  'camel': '#a57858',
+  'camel tan': '#a57858',
+  'desert tan': '#a57858',
   'sunset orange': '#ea580c',
   'forest green': '#14532d',
   'multi-color': '#38bdf8',
@@ -279,20 +282,21 @@ export default function ProductDetailClient({ product, similarProducts = [] }: P
             <div className={styles.price}>
               {formatNaira(selectedVariant?.priceOverrideKobo || product.priceKobo)}
             </div>
-            <span className={styles.vatNotice}>Tax included. Free Lagos delivery over ₦85k.</span>
+            <span className={styles.vatNotice}>Tax included. Free Lagos delivery over ₦120k.</span>
           </div>
 
           <p className={styles.description}>{product.description}</p>
 
           {/* Colorway Switcher for Sahari Line Hoodie Jalab collection */}
-          {product.slug.includes('sahari-line-hoodie-jalab') && (
+          {(product.slug.includes('sahari-line-hoodie-jalab') || product.slug === 'hoodie-jalab-brown') && (
             <div className={styles.colorSection}>
               <div className={styles.variantHeader}>
                 <span className={styles.variantLabel}>
                   Colorway Edition: <strong>
                     {product.slug.includes('black') ? 'Midnight Black' :
                      product.slug.includes('light-blue') ? 'Light Blue' :
-                     product.slug.includes('olive') ? 'Olive Green' : 'Off-White'}
+                     product.slug.includes('olive') ? 'Olive Green' :
+                     product.slug.includes('off-white') ? 'Off-White' : 'Camel Tan'}
                   </strong>
                 </span>
                 <span className={styles.colorNotice}>Select color tone</span>
@@ -302,7 +306,8 @@ export default function ProductDetailClient({ product, similarProducts = [] }: P
                   { name: 'Midnight Black', hex: '#0f1117', slug: 'sahari-line-hoodie-jalab-black' },
                   { name: 'Light Blue', hex: '#93c5fd', slug: 'sahari-line-hoodie-jalab-light-blue' },
                   { name: 'Olive Green', hex: '#556b2f', slug: 'sahari-line-hoodie-jalab-olive-green' },
-                  { name: 'Off-White', hex: '#f5f5f0', slug: 'sahari-line-hoodie-jalab-off-white' }
+                  { name: 'Off-White', hex: '#f5f5f0', slug: 'sahari-line-hoodie-jalab-off-white' },
+                  { name: 'Camel Tan', hex: '#a57858', slug: 'hoodie-jalab-brown' }
                 ].map(c => {
                   const isSelected = product.slug === c.slug;
                   return (
@@ -565,7 +570,7 @@ export default function ProductDetailClient({ product, similarProducts = [] }: P
               </button>
               {openAccordion === 'shipping' && (
                 <div className={styles.accordionContent}>
-                  <p><strong>Lagos Standard:</strong> 1–2 business days (₦3,500, or FREE over ₦85,000).</p>
+                  <p><strong>Lagos Standard:</strong> 1–2 business days (₦3,500, or FREE over ₦120,000).</p>
                   <p style={{ marginTop: '0.25rem' }}><strong>Nationwide Delivery:</strong> 3–5 business days (₦6,500).</p>
                   <p style={{ marginTop: '0.5rem' }}>Unworn items with original tags are eligible for exchange within 7 days of delivery.</p>
                 </div>
