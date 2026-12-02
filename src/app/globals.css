@@ -15,7 +15,9 @@ html {
   background-color: var(--bg-primary);
   color: var(--text-primary);
   font-family: var(--font-family-sans);
-  overflow-x: hidden;
+  overflow-x: clip;
+  overscroll-behavior-y: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
@@ -26,7 +28,8 @@ body {
   line-height: 1.5;
   background-color: var(--bg-primary);
   color: var(--text-primary);
-  overflow-x: hidden;
+  overflow-x: clip;
+  -webkit-overflow-scrolling: touch;
 }
 
 /* Accessibility - Reduced Motion */
@@ -294,3 +297,26 @@ input:focus, textarea:focus, select:focus {
   font-size: 0.9em;
   margin-right: 1px;
 }
+
+@keyframes ddErrorBounce {
+  0% {
+    transform: translateY(0) translateX(0);
+  }
+  20% {
+    transform: translateY(-4px) translateX(-4px);
+  }
+  45% {
+    transform: translateY(0) translateX(4px);
+  }
+  70% {
+    transform: translateY(-2px) translateX(-2px);
+  }
+  100% {
+    transform: translateY(0) translateX(0);
+  }
+}
+
+.dd-error-bounce {
+  animation: ddErrorBounce 0.38s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+

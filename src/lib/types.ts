@@ -57,8 +57,34 @@ export interface CartItem {
   slug?: string;
 }
 
-export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'refunded';
-export type FulfillmentStatus = 'pending' | 'processing' | 'shipped' | 'out_for_delivery' | 'delivered' | 'cancelled';
+export type PaymentStatus =
+  | 'pending'
+  | 'processing'
+  | 'paid'
+  | 'failed'
+  | 'cancelled'
+  | 'expired'
+  | 'refunded';
+
+export type OrderLifecycleStatus =
+  | 'pending_payment'
+  | 'payment_processing'
+  | 'paid'
+  | 'failed'
+  | 'cancelled'
+  | 'expired'
+  | 'refunded'
+  | 'fulfilment_processing'
+  | 'shipped'
+  | 'delivered';
+
+export type FulfillmentStatus =
+  | 'pending'
+  | 'processing'
+  | 'shipped'
+  | 'out_for_delivery'
+  | 'delivered'
+  | 'cancelled';
 
 export interface OrderItem {
   id: string;
@@ -70,25 +96,36 @@ export interface OrderItem {
   unitPriceKoboSnapshot: number;
   quantity: number;
   subtotalKobo: number;
+  imageUrlSnapshot?: string | null;
 }
 
 export interface Order {
   id: string;
   orderReference: string;
+  customerId?: string | null;
   customerName: string;
   customerEmail: string;
   customerPhone: string;
   deliveryAddress: string;
+  deliveryLandmark?: string | null;
   deliveryCity: string;
   deliveryState: string;
+  deliveryMethod?: string | null;
   deliveryFeeKobo: number;
+  discountCode?: string | null;
+  discountKobo?: number;
   subtotalKobo: number;
   totalKobo: number;
   paymentStatus: PaymentStatus;
+  orderStatus?: OrderLifecycleStatus;
   fulfillmentStatus: FulfillmentStatus;
   paymentReference?: string | null;
+  paymentChannel?: string | null;
   trackingReference?: string | null;
   internalNotes?: string | null;
+  idempotencyKey?: string | null;
+  expiresAt?: string | null;
+  confirmationEmailSentAt?: string | null;
   paidAt?: string | null;
   createdAt: string;
   updatedAt?: string | null;
@@ -111,6 +148,9 @@ export interface Customer {
   streetAddress: string;
   city: string;
   state: string;
+  sessionVersion?: number;
+  authProvider?: 'password' | 'google' | 'both';
+  hasLocalPassword?: boolean;
   createdAt: string;
   updatedAt?: string | null;
 }

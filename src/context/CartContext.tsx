@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import type { CartItem } from '@/lib/types';
 
 interface CartContextType {
@@ -45,7 +45,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     }
   }, [items, isMounted]);
 
-  const addItem = (newItem: CartItem, openDrawer: boolean = false) => {
+  const addItem = useCallback((newItem: CartItem, openDrawer: boolean = false) => {
     setItems(currentItems => {
       const existingIndex = currentItems.findIndex(i => i.variantId === newItem.variantId);
       if (existingIndex > -1) {
@@ -65,15 +65,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
     if (openDrawer) {
       setIsCartOpen(true);
     }
-  };
+  }, []);
 
-  const removeItem = (variantId: string) => {
+  const removeItem = useCallback((variantId: string) => {
     setItems(currentItems => currentItems.filter(i => i.variantId !== variantId));
-  };
+  }, []);
 
-  const updateQuantity = (variantId: string, quantity: number) => {
+  const updateQuantity = useCallback((variantId: string, quantity: number) => {
     if (quantity <= 0) {
-      removeItem(variantId);
+      setItems(currentItems => currentItems.filter(i => i.variantId !== variantId));
       return;
     }
     setItems(currentItems =>
@@ -84,11 +84,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
         return i;
       })
     );
-  };
+  }, []);
 
-  const clearCart = () => {
-    setItems([]);
-  };
+  const clearCart = useCallback(() => {
+    setItems(prev => (prev.length === 0 ? prev : []));
+  }, []);
 
   const subtotalKobo = items.reduce((sum, item) => sum + item.priceKobo * item.quantity, 0);
   const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);

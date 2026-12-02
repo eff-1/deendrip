@@ -9,6 +9,46 @@ import { getTursoClient } from './turso';
 
 let dbInstance: DatabaseSync | null = null;
 
+// -------------------------------------------------------------
+// Turso stock-delta mirror: every local stock mutation is replicated
+// RELATIVELY (stock = stock ± n) to Turso only after the local COMMIT,
+// so multi-instance deployments never drift or oversell.
+// -------------------------------------------------------------
+const stockDeltaQueue: Array<{ variantId: string; delta: number }> = [];
+const pendingTursoMirrorWrites = new Set<Promise<unknown>>();
+
+function queueStockDelta(variantId: string, delta: number): void {
+  if (!variantId || !delta) return;
+  stockDeltaQueue.push({ variantId, delta });
+}
+
+function discardQueuedStockDeltas(): void {
+  stockDeltaQueue.length = 0;
+}
+
+function flushQueuedStockDeltas(): void {
+  if (stockDeltaQueue.length === 0) return;
+  const batch = stockDeltaQueue.splice(0, stockDeltaQueue.length);
+  const turso = getTursoClient();
+  if (!turso) return;
+  for (const { variantId, delta } of batch) {
+    const p = turso
+      .execute({
+        sql: 'UPDATE product_variants SET stock_quantity = MAX(0, stock_quantity + ?) WHERE id = ?',
+        args: [delta, variantId],
+      })
+      .catch((err) => console.error('Turso stock delta mirror error:', err))
+      .finally(() => pendingTursoMirrorWrites.delete(p));
+    pendingTursoMirrorWrites.add(p);
+  }
+}
+
+/** Await all in-flight Turso mirror writes (call before returning from serverless routes). */
+export async function flushTursoMirrorWrites(): Promise<void> {
+  if (pendingTursoMirrorWrites.size === 0) return;
+  await Promise.allSettled(Array.from(pendingTursoMirrorWrites));
+}
+
 export function getDb(): DatabaseSync {
   if (dbInstance) return dbInstance;
 
@@ -221,6 +261,73 @@ function initSchema(db: DatabaseSync) {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS otp_verifications (
+      email TEXT NOT NULL,
+      purpose TEXT NOT NULL DEFAULT 'register',
+      code_hash TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      last_sent_at INTEGER NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (email, purpose)
+    );
+
+    CREATE TABLE IF NOT EXISTS password_resets (
+      email TEXT PRIMARY KEY,
+      token_hash TEXT NOT NULL,
+      otp_hash TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      last_sent_at INTEGER NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS payment_attempts (
+      id TEXT PRIMARY KEY,
+      order_id TEXT NOT NULL,
+      order_reference TEXT NOT NULL,
+      attempt_reference TEXT UNIQUE NOT NULL,
+      access_code TEXT,
+      authorization_url TEXT,
+      amount_kobo INTEGER NOT NULL,
+      currency TEXT NOT NULL DEFAULT 'NGN',
+      status TEXT NOT NULL DEFAULT 'initialized',
+      channel TEXT,
+      provider_response TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS payment_transactions (
+      id TEXT PRIMARY KEY,
+      order_id TEXT NOT NULL,
+      order_reference TEXT NOT NULL,
+      provider_reference TEXT UNIQUE NOT NULL,
+      provider_tx_id TEXT,
+      amount_kobo INTEGER NOT NULL,
+      currency TEXT NOT NULL DEFAULT 'NGN',
+      status TEXT NOT NULL,
+      channel TEXT,
+      gateway_response TEXT,
+      paid_at TEXT,
+      raw_summary TEXT,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS order_status_history (
+      id TEXT PRIMARY KEY,
+      order_id TEXT NOT NULL,
+      order_reference TEXT NOT NULL,
+      from_status TEXT,
+      to_status TEXT NOT NULL,
+      actor TEXT NOT NULL,
+      note TEXT,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
+    );
+
     CREATE INDEX IF NOT EXISTS idx_customers_email ON customers(email);
     CREATE INDEX IF NOT EXISTS idx_customers_username ON customers(username);
     CREATE INDEX IF NOT EXISTS idx_products_category ON products(category);
@@ -232,14 +339,38 @@ function initSchema(db: DatabaseSync) {
     CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(payment_status, fulfillment_status);
     CREATE INDEX IF NOT EXISTS idx_email_logs_ref ON email_logs(order_reference);
     CREATE INDEX IF NOT EXISTS idx_sessions_token ON admin_sessions(token);
+    CREATE INDEX IF NOT EXISTS idx_payment_attempts_order ON payment_attempts(order_reference);
+    CREATE INDEX IF NOT EXISTS idx_payment_attempts_ref ON payment_attempts(attempt_reference);
+    CREATE INDEX IF NOT EXISTS idx_payment_tx_order ON payment_transactions(order_reference);
+    CREATE INDEX IF NOT EXISTS idx_order_history_order ON order_status_history(order_reference);
   `);
 
   // Migrate: add columns if they don't exist (idempotent for existing DBs)
   try { db.exec('ALTER TABLE orders ADD COLUMN tracking_reference TEXT'); } catch { /* already exists */ }
   try { db.exec('ALTER TABLE orders ADD COLUMN internal_notes TEXT'); } catch { /* already exists */ }
   try { db.exec('ALTER TABLE orders ADD COLUMN updated_at TEXT'); } catch { /* already exists */ }
+  try { db.exec('ALTER TABLE orders ADD COLUMN customer_id TEXT'); } catch { /* already exists */ }
+  try { db.exec('ALTER TABLE orders ADD COLUMN delivery_landmark TEXT'); } catch { /* already exists */ }
+  try { db.exec("ALTER TABLE orders ADD COLUMN delivery_method TEXT DEFAULT 'standard'"); } catch { /* already exists */ }
+  try { db.exec('ALTER TABLE orders ADD COLUMN discount_code TEXT'); } catch { /* already exists */ }
+  try { db.exec('ALTER TABLE orders ADD COLUMN discount_kobo INTEGER NOT NULL DEFAULT 0'); } catch { /* already exists */ }
+  try { db.exec('ALTER TABLE orders ADD COLUMN payment_channel TEXT'); } catch { /* already exists */ }
+  try { db.exec("ALTER TABLE orders ADD COLUMN order_status TEXT NOT NULL DEFAULT 'pending_payment'"); } catch { /* already exists */ }
+  try { db.exec('ALTER TABLE orders ADD COLUMN idempotency_key TEXT'); } catch { /* already exists */ }
+  try { db.exec('ALTER TABLE orders ADD COLUMN expires_at TEXT'); } catch { /* already exists */ }
+  try { db.exec('ALTER TABLE orders ADD COLUMN confirmation_email_sent_at TEXT'); } catch { /* already exists */ }
+  try { db.exec('ALTER TABLE order_items ADD COLUMN image_url_snapshot TEXT'); } catch { /* already exists */ }
+  try { db.exec('ALTER TABLE webhook_logs ADD COLUMN reference TEXT'); } catch { /* already exists */ }
+  try { db.exec('ALTER TABLE webhook_logs ADD COLUMN signature_valid INTEGER DEFAULT 1'); } catch { /* already exists */ }
+  try { db.exec('CREATE INDEX IF NOT EXISTS idx_orders_idempotency ON orders(idempotency_key)'); } catch { /* ignore */ }
+  try { db.exec('CREATE INDEX IF NOT EXISTS idx_orders_payref ON orders(payment_reference)'); } catch { /* ignore */ }
   try { db.exec('ALTER TABLE products ADD COLUMN sale_price_kobo INTEGER'); } catch { /* already exists */ }
   try { db.exec('ALTER TABLE products ADD COLUMN updated_at TEXT'); } catch { /* already exists */ }
+  try { db.exec('ALTER TABLE customers ADD COLUMN session_version INTEGER NOT NULL DEFAULT 1'); } catch { /* already exists */ }
+  try { db.exec("ALTER TABLE customers ADD COLUMN auth_provider TEXT NOT NULL DEFAULT 'password'"); } catch { /* already exists */ }
+  try { db.exec('ALTER TABLE customers ADD COLUMN failed_login_count INTEGER NOT NULL DEFAULT 0'); } catch { /* already exists */ }
+  try { db.exec('ALTER TABLE customers ADD COLUMN locked_until INTEGER'); } catch { /* already exists */ }
+  try { db.exec('ALTER TABLE customers ADD COLUMN last_device_sig TEXT'); } catch { /* already exists */ }
 }
 
 function seedInitialData(db: DatabaseSync) {
@@ -342,9 +473,10 @@ function seedStoreSettings(db: DatabaseSync) {
   upsert.run('store_name', 'Deen Drip', now);
   upsert.run('announcement_bar', 'FREE delivery on Lagos orders above ₦120,000 · Shop the AW26 Drop', now);
   upsert.run('announcement_bar_enabled', '1', now);
-  upsert.run('support_email', 'orders@deendrip.com', now);
+  upsert.run('support_email', 'orders@deendrip.shop', now);
   upsert.run('support_phone', '', now);
-  upsert.run('instagram_url', 'https://instagram.com/deendrip', now);
+  upsert.run('instagram_url', 'https://www.instagram.com/deendripclothing', now);
+  upsert.run('tiktok_url', 'https://www.tiktok.com/@deendrip_clothing', now);
   upsert.run('twitter_url', '', now);
   upsert.run('hero_slides', JSON.stringify([
     {
@@ -1055,17 +1187,93 @@ export function deleteProductImage(imageId: string): boolean {
 // Orders API with Transactional Concurrency
 // -------------------------------------------------------------
 
+let tursoPaymentSchemaEnsured = false;
+
+async function ensureTursoPaymentSchema(): Promise<void> {
+  if (tursoPaymentSchemaEnsured) return;
+  const turso = getTursoClient();
+  if (!turso) return;
+  tursoPaymentSchemaEnsured = true;
+  const ddl = [
+    'ALTER TABLE orders ADD COLUMN customer_id TEXT',
+    'ALTER TABLE orders ADD COLUMN delivery_landmark TEXT',
+    "ALTER TABLE orders ADD COLUMN delivery_method TEXT DEFAULT 'standard'",
+    'ALTER TABLE orders ADD COLUMN discount_code TEXT',
+    'ALTER TABLE orders ADD COLUMN discount_kobo INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE orders ADD COLUMN payment_channel TEXT',
+    "ALTER TABLE orders ADD COLUMN order_status TEXT NOT NULL DEFAULT 'pending_payment'",
+    'ALTER TABLE orders ADD COLUMN idempotency_key TEXT',
+    'ALTER TABLE orders ADD COLUMN expires_at TEXT',
+    'ALTER TABLE orders ADD COLUMN confirmation_email_sent_at TEXT',
+    'ALTER TABLE order_items ADD COLUMN image_url_snapshot TEXT',
+    `CREATE TABLE IF NOT EXISTS payment_attempts (
+      id TEXT PRIMARY KEY,
+      order_id TEXT NOT NULL,
+      order_reference TEXT NOT NULL,
+      attempt_reference TEXT UNIQUE NOT NULL,
+      access_code TEXT,
+      authorization_url TEXT,
+      amount_kobo INTEGER NOT NULL,
+      currency TEXT NOT NULL DEFAULT 'NGN',
+      status TEXT NOT NULL DEFAULT 'initialized',
+      channel TEXT,
+      provider_response TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS payment_transactions (
+      id TEXT PRIMARY KEY,
+      order_id TEXT NOT NULL,
+      order_reference TEXT NOT NULL,
+      provider_reference TEXT UNIQUE NOT NULL,
+      provider_tx_id TEXT,
+      amount_kobo INTEGER NOT NULL,
+      currency TEXT NOT NULL DEFAULT 'NGN',
+      status TEXT NOT NULL,
+      channel TEXT,
+      gateway_response TEXT,
+      paid_at TEXT,
+      raw_summary TEXT,
+      created_at TEXT NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS order_status_history (
+      id TEXT PRIMARY KEY,
+      order_id TEXT NOT NULL,
+      order_reference TEXT NOT NULL,
+      from_status TEXT,
+      to_status TEXT NOT NULL,
+      actor TEXT NOT NULL,
+      note TEXT,
+      created_at TEXT NOT NULL
+    )`,
+  ];
+  for (const sql of ddl) {
+    try {
+      await turso.execute(sql);
+    } catch {
+      // Ignore already-existing column/table errors
+    }
+  }
+}
+
 export function createOrderWithItems(orderData: {
   orderReference: string;
+  customerId?: string | null;
   customerName: string;
   customerEmail: string;
   customerPhone: string;
   deliveryAddress: string;
+  deliveryLandmark?: string | null;
   deliveryCity: string;
   deliveryState: string;
+  deliveryMethod?: string;
   deliveryFeeKobo: number;
+  discountCode?: string | null;
+  discountKobo?: number;
   subtotalKobo: number;
   totalKobo: number;
+  idempotencyKey?: string | null;
+  ttlMinutes?: number;
   items: Array<{
     productId: string;
     variantId: string;
@@ -1074,16 +1282,48 @@ export function createOrderWithItems(orderData: {
     unitPriceKoboSnapshot: number;
     quantity: number;
     subtotalKobo: number;
+    imageUrlSnapshot?: string | null;
   }>;
 }): Order {
   const db = getDb();
-  const orderId = `ord-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  expireStalePendingOrders();
+
+  const cleanIdemKey = orderData.idempotencyKey ? orderData.idempotencyKey.trim().slice(0, 128) : null;
+  if (cleanIdemKey) {
+    const existingRow = db
+      .prepare(
+        "SELECT order_reference FROM orders WHERE idempotency_key = ? AND payment_status NOT IN ('cancelled', 'expired') LIMIT 1"
+      )
+      .get(cleanIdemKey) as { order_reference: string } | undefined;
+    if (existingRow) {
+      const existingOrder = getOrderByReference(existingRow.order_reference);
+      if (existingOrder) return existingOrder;
+    }
+  }
+
+  const orderId = `ord-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
   const now = new Date().toISOString();
+  const ttlMs = (orderData.ttlMinutes ?? 120) * 60 * 1000;
+  const expiresAt = new Date(Date.now() + ttlMs).toISOString();
+  const discountKobo = orderData.discountKobo ?? 0;
 
   // Begin ACID transaction
-  db.exec('BEGIN TRANSACTION;');
+  db.exec('BEGIN IMMEDIATE TRANSACTION;');
 
   try {
+    // Re-check idempotency inside write lock to prevent concurrent race
+    if (cleanIdemKey) {
+      const existingLocked = db
+        .prepare(
+          "SELECT order_reference FROM orders WHERE idempotency_key = ? AND payment_status NOT IN ('cancelled', 'expired') LIMIT 1"
+        )
+        .get(cleanIdemKey) as { order_reference: string } | undefined;
+      if (existingLocked) {
+        db.exec('COMMIT;');
+        return getOrderByReference(existingLocked.order_reference)!;
+      }
+    }
+
     // 1. Verify and deduct stock for each variant
     for (const item of orderData.items) {
       const variantRow = db.prepare('SELECT stock_quantity FROM product_variants WHERE id = ?').get(item.variantId) as { stock_quantity: number } | undefined;
@@ -1095,27 +1335,37 @@ export function createOrderWithItems(orderData: {
       }
 
       db.prepare('UPDATE product_variants SET stock_quantity = stock_quantity - ? WHERE id = ?').run(item.quantity, item.variantId);
+      queueStockDelta(item.variantId, -item.quantity);
     }
 
     // 2. Insert order
     db.prepare(`
       INSERT INTO orders (
-        id, order_reference, customer_name, customer_email, customer_phone,
-        delivery_address, delivery_city, delivery_state, delivery_fee_kobo,
-        subtotal_kobo, total_kobo, payment_status, fulfillment_status, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'pending', ?, ?)
+        id, order_reference, customer_id, customer_name, customer_email, customer_phone,
+        delivery_address, delivery_landmark, delivery_city, delivery_state, delivery_method,
+        delivery_fee_kobo, discount_code, discount_kobo,
+        subtotal_kobo, total_kobo, payment_status, order_status, fulfillment_status,
+        idempotency_key, expires_at, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'pending_payment', 'pending', ?, ?, ?, ?)
     `).run(
       orderId,
       orderData.orderReference,
+      orderData.customerId || null,
       orderData.customerName,
       orderData.customerEmail,
       orderData.customerPhone,
       orderData.deliveryAddress,
+      orderData.deliveryLandmark || null,
       orderData.deliveryCity,
       orderData.deliveryState,
+      orderData.deliveryMethod || 'standard',
       orderData.deliveryFeeKobo,
+      orderData.discountCode || null,
+      discountKobo,
       orderData.subtotalKobo,
       orderData.totalKobo,
+      cleanIdemKey,
+      expiresAt,
       now,
       now
     );
@@ -1124,8 +1374,8 @@ export function createOrderWithItems(orderData: {
     const insertItem = db.prepare(`
       INSERT INTO order_items (
         id, order_id, product_id, variant_id, product_name_snapshot,
-        variant_name_snapshot, unit_price_kobo_snapshot, quantity, subtotal_kobo
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        variant_name_snapshot, unit_price_kobo_snapshot, quantity, subtotal_kobo, image_url_snapshot
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     for (let i = 0; i < orderData.items.length; i++) {
@@ -1139,103 +1389,138 @@ export function createOrderWithItems(orderData: {
         it.variantNameSnapshot,
         it.unitPriceKoboSnapshot,
         it.quantity,
-        it.subtotalKobo
+        it.subtotalKobo,
+        it.imageUrlSnapshot || null
       );
     }
 
+    // 4. Record initial status history
+    db.prepare(`
+      INSERT INTO order_status_history (id, order_id, order_reference, from_status, to_status, actor, note, created_at)
+      VALUES (?, ?, ?, NULL, 'pending_payment', 'system', 'Order created and stock reserved', ?)
+    `).run(`hist-${orderId}-1`, orderId, orderData.orderReference, now);
+
     db.exec('COMMIT;');
+    flushQueuedStockDeltas();
 
     // Sync order to Turso cloud database
     const turso = getTursoClient();
     if (turso) {
-      turso.execute({
-        sql: `INSERT OR REPLACE INTO orders (
-          id, order_reference, customer_name, customer_email, customer_phone,
-          delivery_address, delivery_city, delivery_state, delivery_fee_kobo,
-          subtotal_kobo, total_kobo, payment_status, fulfillment_status, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'pending', ?, ?)`,
-        args: [
-          orderId,
-          orderData.orderReference,
-          orderData.customerName,
-          orderData.customerEmail,
-          orderData.customerPhone,
-          orderData.deliveryAddress,
-          orderData.deliveryCity,
-          orderData.deliveryState,
-          orderData.deliveryFeeKobo,
-          orderData.subtotalKobo,
-          orderData.totalKobo,
-          now,
-          now
-        ]
-      }).then(async () => {
-        for (let i = 0; i < orderData.items.length; i++) {
-          const it = orderData.items[i];
-          await turso.execute({
-            sql: `INSERT OR REPLACE INTO order_items (
-              id, order_id, product_id, variant_id, product_name_snapshot,
-              variant_name_snapshot, unit_price_kobo_snapshot, quantity, subtotal_kobo
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ensureTursoPaymentSchema()
+        .then(() =>
+          turso.execute({
+            sql: `INSERT OR REPLACE INTO orders (
+              id, order_reference, customer_id, customer_name, customer_email, customer_phone,
+              delivery_address, delivery_landmark, delivery_city, delivery_state, delivery_method,
+              delivery_fee_kobo, discount_code, discount_kobo,
+              subtotal_kobo, total_kobo, payment_status, order_status, fulfillment_status,
+              idempotency_key, expires_at, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'pending_payment', 'pending', ?, ?, ?, ?)`,
             args: [
-              `item-${orderId}-${i + 1}`,
               orderId,
-              it.productId,
-              it.variantId,
-              it.productNameSnapshot,
-              it.variantNameSnapshot,
-              it.unitPriceKoboSnapshot,
-              it.quantity,
-              it.subtotalKobo
-            ]
-          });
-        }
-      }).catch(err => console.error('Turso order sync error:', err));
+              orderData.orderReference,
+              orderData.customerId || null,
+              orderData.customerName,
+              orderData.customerEmail,
+              orderData.customerPhone,
+              orderData.deliveryAddress,
+              orderData.deliveryLandmark || null,
+              orderData.deliveryCity,
+              orderData.deliveryState,
+              orderData.deliveryMethod || 'standard',
+              orderData.deliveryFeeKobo,
+              orderData.discountCode || null,
+              discountKobo,
+              orderData.subtotalKobo,
+              orderData.totalKobo,
+              cleanIdemKey,
+              expiresAt,
+              now,
+              now,
+            ],
+          })
+        )
+        .then(async () => {
+          for (let i = 0; i < orderData.items.length; i++) {
+            const it = orderData.items[i];
+            await turso.execute({
+              sql: `INSERT OR REPLACE INTO order_items (
+                id, order_id, product_id, variant_id, product_name_snapshot,
+                variant_name_snapshot, unit_price_kobo_snapshot, quantity, subtotal_kobo, image_url_snapshot
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              args: [
+                `item-${orderId}-${i + 1}`,
+                orderId,
+                it.productId,
+                it.variantId,
+                it.productNameSnapshot,
+                it.variantNameSnapshot,
+                it.unitPriceKoboSnapshot,
+                it.quantity,
+                it.subtotalKobo,
+                it.imageUrlSnapshot || null,
+              ],
+            });
+          }
+        })
+        .catch(err => console.error('Turso order sync error:', err));
     }
 
     return getOrderByReference(orderData.orderReference)!;
   } catch (err) {
     db.exec('ROLLBACK;');
+    discardQueuedStockDeltas();
     throw err;
   }
 }
 
 function rowToOrder(r: any, items: OrderItem[]): Order {
   return {
-    id: r.id,
-    orderReference: r.order_reference,
-    customerName: r.customer_name,
-    customerEmail: r.customer_email,
-    customerPhone: r.customer_phone,
-    deliveryAddress: r.delivery_address,
-    deliveryCity: r.delivery_city,
-    deliveryState: r.delivery_state,
-    deliveryFeeKobo: r.delivery_fee_kobo,
-    subtotalKobo: r.subtotal_kobo,
-    totalKobo: r.total_kobo,
-    paymentStatus: r.payment_status,
-    fulfillmentStatus: r.fulfillment_status,
-    paymentReference: r.payment_reference,
-    trackingReference: r.tracking_reference,
-    internalNotes: r.internal_notes,
-    paidAt: r.paid_at,
-    createdAt: r.created_at,
-    updatedAt: r.updated_at,
+    id: String(r.id),
+    orderReference: String(r.order_reference),
+    customerId: r.customer_id ? String(r.customer_id) : null,
+    customerName: String(r.customer_name),
+    customerEmail: String(r.customer_email),
+    customerPhone: String(r.customer_phone),
+    deliveryAddress: String(r.delivery_address),
+    deliveryLandmark: r.delivery_landmark ? String(r.delivery_landmark) : null,
+    deliveryCity: String(r.delivery_city),
+    deliveryState: String(r.delivery_state),
+    deliveryMethod: r.delivery_method ? String(r.delivery_method) : 'standard',
+    deliveryFeeKobo: Number(r.delivery_fee_kobo),
+    discountCode: r.discount_code ? String(r.discount_code) : null,
+    discountKobo: Number(r.discount_kobo || 0),
+    subtotalKobo: Number(r.subtotal_kobo),
+    totalKobo: Number(r.total_kobo),
+    paymentStatus: r.payment_status as PaymentStatus,
+    orderStatus: (r.order_status || 'pending_payment') as Order['orderStatus'],
+    fulfillmentStatus: r.fulfillment_status as FulfillmentStatus,
+    paymentReference: r.payment_reference ? String(r.payment_reference) : null,
+    paymentChannel: r.payment_channel ? String(r.payment_channel) : null,
+    trackingReference: r.tracking_reference ? String(r.tracking_reference) : null,
+    internalNotes: r.internal_notes ? String(r.internal_notes) : null,
+    idempotencyKey: r.idempotency_key ? String(r.idempotency_key) : null,
+    expiresAt: r.expires_at ? String(r.expires_at) : null,
+    confirmationEmailSentAt: r.confirmation_email_sent_at ? String(r.confirmation_email_sent_at) : null,
+    paidAt: r.paid_at ? String(r.paid_at) : null,
+    createdAt: String(r.created_at),
+    updatedAt: r.updated_at ? String(r.updated_at) : null,
     items,
   };
 }
 
 function rowsToItems(itemRows: any[]): OrderItem[] {
   return itemRows.map(it => ({
-    id: it.id,
-    orderId: it.order_id,
-    productId: it.product_id,
-    variantId: it.variant_id,
-    productNameSnapshot: it.product_name_snapshot,
-    variantNameSnapshot: it.variant_name_snapshot,
-    unitPriceKoboSnapshot: it.unit_price_kobo_snapshot,
-    quantity: it.quantity,
-    subtotalKobo: it.subtotal_kobo,
+    id: String(it.id),
+    orderId: String(it.order_id),
+    productId: String(it.product_id),
+    variantId: String(it.variant_id),
+    productNameSnapshot: String(it.product_name_snapshot),
+    variantNameSnapshot: String(it.variant_name_snapshot),
+    unitPriceKoboSnapshot: Number(it.unit_price_kobo_snapshot),
+    quantity: Number(it.quantity),
+    subtotalKobo: Number(it.subtotal_kobo),
+    imageUrlSnapshot: it.image_url_snapshot ? String(it.image_url_snapshot) : null,
   }));
 }
 
@@ -1465,25 +1750,607 @@ export function getOrdersCount(): number {
   return (db.prepare('SELECT COUNT(*) as c FROM orders').get() as { c: number }).c;
 }
 
+export interface PaymentAttemptRecord {
+  id: string;
+  orderId: string;
+  orderReference: string;
+  attemptReference: string;
+  accessCode: string | null;
+  authorizationUrl: string | null;
+  amountKobo: number;
+  currency: string;
+  status: 'initialized' | 'processing' | 'paid' | 'failed' | 'abandoned' | 'expired';
+  channel: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function expireStalePendingOrders(): number {
+  const db = getDb();
+  const nowIso = new Date().toISOString();
+  const staleRows = db
+    .prepare(
+      `SELECT id, order_reference, payment_status
+       FROM orders
+       WHERE payment_status IN ('pending', 'failed')
+         AND expires_at IS NOT NULL
+         AND expires_at < ?`
+    )
+    .all(nowIso) as Array<{ id: string; order_reference: string; payment_status: string }>;
+
+  if (staleRows.length === 0) return 0;
+
+  let expiredCount = 0;
+  for (const row of staleRows) {
+    // Do not auto-expire if an attempt is currently in 'processing' (e.g. pending bank transfer)
+    const activeProcessing = db
+      .prepare(
+        "SELECT id FROM payment_attempts WHERE order_id = ? AND status = 'processing' LIMIT 1"
+      )
+      .get(row.id);
+    if (activeProcessing) continue;
+
+    db.exec('BEGIN IMMEDIATE TRANSACTION;');
+    try {
+      const current = db
+        .prepare('SELECT payment_status FROM orders WHERE id = ?')
+        .get(row.id) as { payment_status: string } | undefined;
+      if (!current || !['pending', 'failed'].includes(current.payment_status)) {
+        db.exec('COMMIT;');
+        continue;
+      }
+
+      const items = db
+        .prepare('SELECT variant_id, quantity FROM order_items WHERE order_id = ?')
+        .all(row.id) as Array<{ variant_id: string; quantity: number }>;
+      for (const it of items) {
+        db.prepare(
+          'UPDATE product_variants SET stock_quantity = stock_quantity + ? WHERE id = ?'
+        ).run(it.quantity, it.variant_id);
+        queueStockDelta(it.variant_id, it.quantity);
+      }
+
+      db.prepare(
+        `UPDATE orders
+         SET payment_status = 'expired', order_status = 'expired', fulfillment_status = 'cancelled', updated_at = ?
+         WHERE id = ?`
+      ).run(nowIso, row.id);
+
+      db.prepare(
+        `UPDATE payment_attempts
+         SET status = 'expired', updated_at = ?
+         WHERE order_id = ? AND status IN ('initialized')`
+      ).run(nowIso, row.id);
+
+      db.prepare(
+        `INSERT INTO order_status_history (id, order_id, order_reference, from_status, to_status, actor, note, created_at)
+         VALUES (?, ?, ?, ?, 'expired', 'system', 'Unpaid order expired and reserved stock restored', ?)`
+      ).run(`hist-exp-${Date.now()}-${expiredCount}`, row.id, row.order_reference, current.payment_status, nowIso);
+
+      db.exec('COMMIT;');
+      flushQueuedStockDeltas();
+      expiredCount++;
+    } catch {
+      db.exec('ROLLBACK;');
+      discardQueuedStockDeltas();
+    }
+  }
+  return expiredCount;
+}
+
+export function cancelUnpaidOrderAndRestoreStock(
+  orderRef: string,
+  actor: string = 'customer',
+  reason: string = 'Cancelled before payment completion'
+): boolean {
+  const db = getDb();
+  const nowIso = new Date().toISOString();
+
+  db.exec('BEGIN IMMEDIATE TRANSACTION;');
+  try {
+    const order = db
+      .prepare('SELECT id, order_reference, payment_status FROM orders WHERE order_reference = ?')
+      .get(orderRef) as { id: string; order_reference: string; payment_status: string } | undefined;
+
+    if (!order) {
+      db.exec('COMMIT;');
+      return false;
+    }
+
+    if (order.payment_status === 'cancelled' || order.payment_status === 'expired') {
+      db.exec('COMMIT;');
+      return true;
+    }
+
+    // Never cancel paid, refunded, or actively processing bank-transfer orders
+    if (!['pending', 'failed'].includes(order.payment_status)) {
+      db.exec('COMMIT;');
+      return false;
+    }
+
+    const items = db
+      .prepare('SELECT variant_id, quantity FROM order_items WHERE order_id = ?')
+      .all(order.id) as Array<{ variant_id: string; quantity: number }>;
+
+    for (const it of items) {
+      db.prepare(
+        'UPDATE product_variants SET stock_quantity = stock_quantity + ? WHERE id = ?'
+      ).run(it.quantity, it.variant_id);
+      queueStockDelta(it.variant_id, it.quantity);
+    }
+
+    db.prepare(
+      `UPDATE orders
+       SET payment_status = 'cancelled', order_status = 'cancelled', fulfillment_status = 'cancelled', updated_at = ?
+       WHERE id = ?`
+    ).run(nowIso, order.id);
+
+    db.prepare(
+      `UPDATE payment_attempts
+       SET status = 'abandoned', updated_at = ?
+       WHERE order_id = ? AND status IN ('initialized')`
+    ).run(nowIso, order.id);
+
+    db.prepare(
+      `INSERT INTO order_status_history (id, order_id, order_reference, from_status, to_status, actor, note, created_at)
+       VALUES (?, ?, ?, ?, 'cancelled', ?, ?, ?)`
+    ).run(`hist-canc-${Date.now()}`, order.id, order.order_reference, order.payment_status, actor, reason, nowIso);
+
+    db.exec('COMMIT;');
+    flushQueuedStockDeltas();
+
+    const turso = getTursoClient();
+    if (turso) {
+      ensureTursoPaymentSchema()
+        .then(() =>
+          turso.execute({
+            sql: `UPDATE orders SET payment_status = 'cancelled', order_status = 'cancelled', fulfillment_status = 'cancelled', updated_at = ? WHERE order_reference = ?`,
+            args: [nowIso, orderRef],
+          })
+        )
+        .catch(() => {});
+    }
+
+    return true;
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    discardQueuedStockDeltas();
+    throw err;
+  }
+}
+
+export function recordPaymentAttempt(params: {
+  orderId: string;
+  orderReference: string;
+  attemptReference: string;
+  accessCode?: string | null;
+  authorizationUrl?: string | null;
+  amountKobo: number;
+  currency?: string;
+  status?: PaymentAttemptRecord['status'];
+  channel?: string | null;
+  providerResponse?: string | null;
+}): PaymentAttemptRecord {
+  const db = getDb();
+  const id = `att-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const now = new Date().toISOString();
+  const status = params.status || 'initialized';
+  const currency = params.currency || 'NGN';
+
+  db.prepare(
+    `INSERT INTO payment_attempts (
+      id, order_id, order_reference, attempt_reference, access_code, authorization_url,
+      amount_kobo, currency, status, channel, provider_response, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    id,
+    params.orderId,
+    params.orderReference,
+    params.attemptReference,
+    params.accessCode || null,
+    params.authorizationUrl || null,
+    params.amountKobo,
+    currency,
+    status,
+    params.channel || null,
+    params.providerResponse || null,
+    now,
+    now
+  );
+
+  const turso = getTursoClient();
+  if (turso) {
+    ensureTursoPaymentSchema()
+      .then(() =>
+        turso.execute({
+          sql: `INSERT OR REPLACE INTO payment_attempts (
+            id, order_id, order_reference, attempt_reference, access_code, authorization_url,
+            amount_kobo, currency, status, channel, provider_response, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          args: [
+            id,
+            params.orderId,
+            params.orderReference,
+            params.attemptReference,
+            params.accessCode || null,
+            params.authorizationUrl || null,
+            params.amountKobo,
+            currency,
+            status,
+            params.channel || null,
+            params.providerResponse || null,
+            now,
+            now,
+          ],
+        })
+      )
+      .catch(() => {});
+  }
+
+  return {
+    id,
+    orderId: params.orderId,
+    orderReference: params.orderReference,
+    attemptReference: params.attemptReference,
+    accessCode: params.accessCode || null,
+    authorizationUrl: params.authorizationUrl || null,
+    amountKobo: params.amountKobo,
+    currency,
+    status,
+    channel: params.channel || null,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export function getLatestPaymentAttempt(orderReference: string): PaymentAttemptRecord | null {
+  const db = getDb();
+  const r = db
+    .prepare(
+      'SELECT * FROM payment_attempts WHERE order_reference = ? ORDER BY created_at DESC LIMIT 1'
+    )
+    .get(orderReference) as any | undefined;
+  if (!r) return null;
+  return {
+    id: String(r.id),
+    orderId: String(r.order_id),
+    orderReference: String(r.order_reference),
+    attemptReference: String(r.attempt_reference),
+    accessCode: r.access_code ? String(r.access_code) : null,
+    authorizationUrl: r.authorization_url ? String(r.authorization_url) : null,
+    amountKobo: Number(r.amount_kobo),
+    currency: String(r.currency || 'NGN'),
+    status: r.status as PaymentAttemptRecord['status'],
+    channel: r.channel ? String(r.channel) : null,
+    createdAt: String(r.created_at),
+    updatedAt: String(r.updated_at),
+  };
+}
+
+export function getPaymentAttemptByReference(attemptReference: string): PaymentAttemptRecord | null {
+  const db = getDb();
+  const r = db
+    .prepare('SELECT * FROM payment_attempts WHERE attempt_reference = ? LIMIT 1')
+    .get(attemptReference) as any | undefined;
+  if (!r) return null;
+  return {
+    id: String(r.id),
+    orderId: String(r.order_id),
+    orderReference: String(r.order_reference),
+    attemptReference: String(r.attempt_reference),
+    accessCode: r.access_code ? String(r.access_code) : null,
+    authorizationUrl: r.authorization_url ? String(r.authorization_url) : null,
+    amountKobo: Number(r.amount_kobo),
+    currency: String(r.currency || 'NGN'),
+    status: r.status as PaymentAttemptRecord['status'],
+    channel: r.channel ? String(r.channel) : null,
+    createdAt: String(r.created_at),
+    updatedAt: String(r.updated_at),
+  };
+}
+
+export function updatePaymentAttemptStatus(
+  attemptReference: string,
+  status: PaymentAttemptRecord['status'],
+  channel?: string | null,
+  providerResponse?: string | null
+): void {
+  const db = getDb();
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE payment_attempts
+     SET status = ?, channel = COALESCE(?, channel), provider_response = COALESCE(?, provider_response), updated_at = ?
+     WHERE attempt_reference = ?`
+  ).run(status, channel || null, providerResponse || null, now, attemptReference);
+}
+
+/**
+ * Atomically marks an order as PAID once and only once, enforcing cross-order reference uniqueness
+ * and recording an immutable ledger entry in `payment_transactions` + `order_status_history`.
+ */
+export function markOrderPaidAtomic(params: {
+  orderReference: string;
+  providerReference: string;
+  providerTxId?: string | null;
+  amountKobo: number;
+  currency: string;
+  channel?: string | null;
+  gatewayResponse?: string | null;
+  paidAt?: string | null;
+  actor: 'verify_api' | 'webhook' | 'return_reconcile';
+  rawSummary?: string | null;
+}): { order: Order | null; newlyPaid: boolean } {
+  const db = getDb();
+  const now = new Date().toISOString();
+  const paidAtIso = params.paidAt || now;
+
+  db.exec('BEGIN IMMEDIATE TRANSACTION;');
+  try {
+    const orderRow = db
+      .prepare('SELECT id, order_reference, total_kobo, payment_status FROM orders WHERE order_reference = ?')
+      .get(params.orderReference) as
+      | { id: string; order_reference: string; total_kobo: number; payment_status: string }
+      | undefined;
+
+    if (!orderRow) {
+      db.exec('COMMIT;');
+      return { order: null, newlyPaid: false };
+    }
+
+    if (params.currency.toUpperCase() !== 'NGN') {
+      throw new Error(`Invalid settlement currency: expected NGN, received ${params.currency}`);
+    }
+
+    if (params.amountKobo !== Number(orderRow.total_kobo)) {
+      throw new Error(
+        `Amount mismatch for ${params.orderReference}: expected ${orderRow.total_kobo} kobo, received ${params.amountKobo} kobo`
+      );
+    }
+
+    // Prevent cross-order payment reference replay!
+    const existingTx = db
+      .prepare('SELECT order_reference FROM payment_transactions WHERE provider_reference = ? LIMIT 1')
+      .get(params.providerReference) as { order_reference: string } | undefined;
+
+    if (existingTx && existingTx.order_reference !== params.orderReference) {
+      throw new Error('Payment reference already belongs to a different order');
+    }
+
+    // If order was expired/cancelled before a delayed bank transfer succeeded, re-deduct stock safely if available
+    if (orderRow.payment_status === 'expired' || orderRow.payment_status === 'cancelled') {
+      const items = db
+        .prepare('SELECT variant_id, quantity FROM order_items WHERE order_id = ?')
+        .all(orderRow.id) as Array<{ variant_id: string; quantity: number }>;
+      for (const it of items) {
+        db.prepare(
+          'UPDATE product_variants SET stock_quantity = MAX(0, stock_quantity - ?) WHERE id = ?'
+        ).run(it.quantity, it.variant_id);
+        queueStockDelta(it.variant_id, -it.quantity);
+      }
+    }
+
+    if (!existingTx) {
+      db.prepare(
+        `INSERT INTO payment_transactions (
+          id, order_id, order_reference, provider_reference, provider_tx_id,
+          amount_kobo, currency, status, channel, gateway_response, paid_at, raw_summary, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'success', ?, ?, ?, ?, ?)`
+      ).run(
+        `ptx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        orderRow.id,
+        params.orderReference,
+        params.providerReference,
+        params.providerTxId || null,
+        params.amountKobo,
+        'NGN',
+        params.channel || null,
+        params.gatewayResponse || null,
+        paidAtIso,
+        params.rawSummary || null,
+        now
+      );
+    }
+
+    db.prepare(
+      `UPDATE payment_attempts
+       SET status = 'paid', channel = COALESCE(?, channel), updated_at = ?
+       WHERE attempt_reference = ? OR (order_id = ? AND status IN ('initialized', 'processing'))`
+    ).run(params.channel || null, now, params.providerReference, orderRow.id);
+
+    const updateRes = db
+      .prepare(
+        `UPDATE orders
+         SET payment_status = 'paid',
+             order_status = 'paid',
+             fulfillment_status = CASE WHEN fulfillment_status = 'cancelled' THEN 'pending' ELSE fulfillment_status END,
+             payment_reference = ?,
+             payment_channel = COALESCE(?, payment_channel),
+             paid_at = COALESCE(paid_at, ?),
+             confirmation_email_sent_at = COALESCE(confirmation_email_sent_at, ?),
+             updated_at = ?
+         WHERE order_reference = ? AND payment_status != 'paid'`
+      )
+      .run(
+        params.providerReference,
+        params.channel || null,
+        paidAtIso,
+        now,
+        now,
+        params.orderReference
+      );
+
+    const newlyPaid = updateRes.changes === 1;
+
+    if (newlyPaid) {
+      db.prepare(
+        `INSERT INTO order_status_history (id, order_id, order_reference, from_status, to_status, actor, note, created_at)
+         VALUES (?, ?, ?, ?, 'paid', ?, ?, ?)`
+      ).run(
+        `hist-paid-${Date.now()}`,
+        orderRow.id,
+        params.orderReference,
+        orderRow.payment_status,
+        params.actor,
+        `Verified payment ${params.providerReference} (${params.channel || 'paystack'})`,
+        now
+      );
+    }
+
+    db.exec('COMMIT;');
+    flushQueuedStockDeltas();
+
+    const updatedOrder = getOrderByReference(params.orderReference);
+
+    const turso = getTursoClient();
+    if (turso && newlyPaid) {
+      ensureTursoPaymentSchema()
+        .then(() =>
+          turso.execute({
+            sql: `UPDATE orders
+                  SET payment_status = 'paid',
+                      order_status = 'paid',
+                      payment_reference = ?,
+                      payment_channel = COALESCE(?, payment_channel),
+                      paid_at = COALESCE(paid_at, ?),
+                      confirmation_email_sent_at = COALESCE(confirmation_email_sent_at, ?),
+                      updated_at = ?
+                  WHERE order_reference = ?`,
+            args: [
+              params.providerReference,
+              params.channel || null,
+              paidAtIso,
+              now,
+              now,
+              params.orderReference,
+            ],
+          })
+        )
+        .catch(err => console.error('Turso markOrderPaidAtomic sync error:', err));
+    }
+
+    return { order: updatedOrder, newlyPaid };
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    discardQueuedStockDeltas();
+    throw err;
+  }
+}
+
+export function markOrderPaymentState(params: {
+  orderReference: string;
+  paymentStatus: 'processing' | 'failed' | 'refunded';
+  paymentReference?: string | null;
+  channel?: string | null;
+  actor: string;
+  note?: string;
+}): boolean {
+  const db = getDb();
+  const now = new Date().toISOString();
+
+  const orderRow = db
+    .prepare('SELECT id, payment_status FROM orders WHERE order_reference = ?')
+    .get(params.orderReference) as { id: string; payment_status: string } | undefined;
+
+  if (!orderRow) return false;
+  // Never downgrade an already paid order unless issuing an explicit refund
+  if (orderRow.payment_status === 'paid' && params.paymentStatus !== 'refunded') {
+    return false;
+  }
+  if (orderRow.payment_status === params.paymentStatus) {
+    return false;
+  }
+
+  const lifecycleMap: Record<'processing' | 'failed' | 'refunded', string> = {
+    processing: 'payment_processing',
+    failed: 'failed',
+    refunded: 'refunded',
+  };
+
+  const res = db
+    .prepare(
+      `UPDATE orders
+       SET payment_status = ?,
+           order_status = ?,
+           payment_reference = COALESCE(?, payment_reference),
+           payment_channel = COALESCE(?, payment_channel),
+           updated_at = ?
+       WHERE order_reference = ?`
+    )
+    .run(
+      params.paymentStatus,
+      lifecycleMap[params.paymentStatus],
+      params.paymentReference || null,
+      params.channel || null,
+      now,
+      params.orderReference
+    );
+
+  if (res.changes > 0) {
+    db.prepare(
+      `INSERT INTO order_status_history (id, order_id, order_reference, from_status, to_status, actor, note, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      `hist-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      orderRow.id,
+      params.orderReference,
+      orderRow.payment_status,
+      lifecycleMap[params.paymentStatus],
+      params.actor,
+      params.note || `Payment status updated to ${params.paymentStatus}`,
+      now
+    );
+
+    const turso = getTursoClient();
+    if (turso) {
+      ensureTursoPaymentSchema()
+        .then(() =>
+          turso.execute({
+            sql: `UPDATE orders SET payment_status = ?, order_status = ?, payment_reference = COALESCE(?, payment_reference), payment_channel = COALESCE(?, payment_channel), updated_at = ? WHERE order_reference = ?`,
+            args: [
+              params.paymentStatus,
+              lifecycleMap[params.paymentStatus],
+              params.paymentReference || null,
+              params.channel || null,
+              now,
+              params.orderReference,
+            ],
+          })
+        )
+        .catch(() => {});
+    }
+  }
+
+  return res.changes > 0;
+}
+
 export function updateOrderPayment(orderRef: string, paymentStatus: PaymentStatus, paymentRef?: string): boolean {
+  if (paymentStatus === 'paid') {
+    const existing = getOrderByReference(orderRef);
+    if (!existing) return false;
+    const { newlyPaid } = markOrderPaidAtomic({
+      orderReference: orderRef,
+      providerReference: paymentRef || existing.paymentReference || orderRef,
+      amountKobo: existing.totalKobo,
+      currency: 'NGN',
+      actor: 'verify_api',
+    });
+    return newlyPaid || existing.paymentStatus === 'paid';
+  }
+  if (paymentStatus === 'processing' || paymentStatus === 'failed' || paymentStatus === 'refunded') {
+    return markOrderPaymentState({
+      orderReference: orderRef,
+      paymentStatus,
+      paymentReference: paymentRef,
+      actor: 'system',
+    });
+  }
   const db = getDb();
   const now = new Date().toISOString();
   const res = db.prepare(`
     UPDATE orders 
-    SET payment_status = ?, payment_reference = COALESCE(?, payment_reference), paid_at = CASE WHEN ? = 'paid' THEN ? ELSE paid_at END, updated_at = ?
-    WHERE order_reference = ?
-  `).run(paymentStatus, paymentRef || null, paymentStatus, now, now, orderRef);
-
-  const turso = getTursoClient();
-  if (turso) {
-    turso.execute({
-      sql: `UPDATE orders 
-            SET payment_status = ?, payment_reference = COALESCE(?, payment_reference), paid_at = CASE WHEN ? = 'paid' THEN ? ELSE paid_at END, updated_at = ?
-            WHERE order_reference = ?`,
-      args: [paymentStatus, paymentRef || null, paymentStatus, now, now, orderRef]
-    }).catch(err => console.error('Turso payment update sync error:', err));
-  }
-
+    SET payment_status = ?, payment_reference = COALESCE(?, payment_reference), updated_at = ?
+    WHERE order_reference = ? AND payment_status != 'paid'
+  `).run(paymentStatus, paymentRef || null, now, orderRef);
   return res.changes > 0;
 }
 
@@ -1757,20 +2624,31 @@ export function calculateDeliveryFee(
   subtotalKobo: number,
   deliveryCity: string = '',
   deliveryAddress: string = '',
-  totalWeightKg: number = 1.0
+  totalWeightKg: number = 1.0,
+  deliveryMethod: string = 'standard'
 ): number {
   try {
+    const zones = getDeliveryZones();
+    const thresholdStr = getStoreSetting('free_shipping_threshold_kobo');
+    const freeLagosThresholdKobo = thresholdStr ? Number(thresholdStr) || undefined : undefined;
     const result = calculateOrderShipping({
       state: deliveryState,
       city: deliveryCity,
       address: deliveryAddress,
       subtotalKobo,
       totalWeightKg,
+      deliveryMethod,
+      freeLagosThresholdKobo,
+      dynamicZones: zones.map((z) => ({
+        id: z.id,
+        feeKobo: z.feeKobo,
+        freeThresholdKobo: z.freeThresholdKobo,
+        isActive: z.isActive,
+      })),
     });
     return result.deliveryFeeKobo;
   } catch {
-    // Fallback if unexpected error occurs
-    return deliveryState.toLowerCase().includes('lagos') ? 350000 : 750000;
+    return deliveryState.toLowerCase().includes('lagos') ? 400000 : 650000;
   }
 }
 

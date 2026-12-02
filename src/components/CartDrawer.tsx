@@ -3,19 +3,26 @@
 import React, { useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { usePathname } from 'next/navigation';
 import { useCart } from '@/context/CartContext';
 import { formatNaira } from '@/lib/formatters';
 import styles from './CartDrawer.module.css';
 
-const FREE_SHIPPING_THRESHOLD_KOBO = 12000000; // ₦120,000
+const DEFAULT_FREE_SHIPPING_THRESHOLD_KOBO = 12000000; // ₦120,000
 
 export default function CartDrawer() {
-  const pathname = usePathname();
-  if (pathname?.startsWith('/admin')) {
-    return null;
-  }
   const { items, isCartOpen, setIsCartOpen, removeItem, updateQuantity, subtotalKobo, itemCount } = useCart();
+  const [freeThresholdKobo, setFreeThresholdKobo] = React.useState(DEFAULT_FREE_SHIPPING_THRESHOLD_KOBO);
+
+  useEffect(() => {
+    fetch('/api/store-config')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.freeShippingThresholdKobo && Number(d.freeShippingThresholdKobo) > 0) {
+          setFreeThresholdKobo(Number(d.freeShippingThresholdKobo));
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Close on Escape key
   useEffect(() => {
@@ -40,8 +47,8 @@ export default function CartDrawer() {
     };
   }, [isCartOpen]);
 
-  const progressPercent = Math.min(100, Math.round((subtotalKobo / FREE_SHIPPING_THRESHOLD_KOBO) * 100));
-  const remainingForFreeShipping = Math.max(0, FREE_SHIPPING_THRESHOLD_KOBO - subtotalKobo);
+  const progressPercent = Math.min(100, Math.round((subtotalKobo / freeThresholdKobo) * 100));
+  const remainingForFreeShipping = Math.max(0, freeThresholdKobo - subtotalKobo);
 
   return (
     <>

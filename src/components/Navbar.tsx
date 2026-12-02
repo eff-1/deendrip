@@ -12,9 +12,6 @@ import styles from './Navbar.module.css';
 
 export default function Navbar() {
   const pathname = usePathname();
-  if (pathname?.startsWith('/admin')) {
-    return null;
-  }
   const isHomePage = pathname === '/';
 
   const { itemCount, setIsCartOpen } = useCart();
@@ -26,7 +23,22 @@ export default function Navbar() {
   const [isAccountOpen, setIsAccountOpen] = useState(false);
   const [customerName, setCustomerName] = useState<string | null>(null);
   const [accountDropdownOpen, setAccountDropdownOpen] = useState(false);
+  const [accountDropdownPinned, setAccountDropdownPinned] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
+  const dropdownCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearDropdownTimer = () => {
+    if (dropdownCloseTimerRef.current) {
+      clearTimeout(dropdownCloseTimerRef.current);
+      dropdownCloseTimerRef.current = null;
+    }
+  };
+
+  const closeAccountDropdown = () => {
+    clearDropdownTimer();
+    setAccountDropdownOpen(false);
+    setAccountDropdownPinned(false);
+  };
 
   // Cart badge bounce animation state
   const [cartBump, setCartBump] = useState(false);
@@ -41,9 +53,24 @@ export default function Navbar() {
     prevCountRef.current = itemCount;
   }, [itemCount]);
 
-  // Announcement ad banner states (delayed flash-in + dismiss)
+  // Announcement ad banner states (delayed flash-in + dismiss + live CMS overrides)
   const [announcementVisible, setAnnouncementVisible] = useState(false);
   const [announcementDismissed, setAnnouncementDismissed] = useState(false);
+  const [liveStoreConfig, setLiveStoreConfig] = useState<{
+    announcementBarEnabled?: boolean;
+    announcementBar?: string;
+    announcementLink?: string;
+    promoCount?: number;
+  } | null>(null);
+
+  useEffect(() => {
+    fetch('/api/store-config')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d) setLiveStoreConfig(d);
+      })
+      .catch(() => {});
+  }, []);
 
   // Scroll detection: hide on scroll down, reveal liquid glass capsule on scroll up
   const [isScrolled, setIsScrolled] = useState(false);
@@ -123,13 +150,41 @@ export default function Navbar() {
     return () => window.removeEventListener('scroll', handleScroll);
   }, [mobileMenuOpen, accountDropdownOpen, mobileSearchOpen]);
 
-  // Initial customer & announcement storage check
+  // Initial customer & announcement storage check + server session sync
   useEffect(() => {
+    fetch('/api/customer/session')
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => {
+        if (data?.authenticated && data.customer) {
+          const displayName = data.customer.fullName || data.customer.username;
+          setCustomerName(displayName);
+          try {
+            localStorage.setItem(
+              'deendrip_customer',
+              JSON.stringify({ ...data.customer, name: displayName })
+            );
+          } catch {}
+        } else if (data && data.authenticated === false) {
+          setCustomerName(null);
+          try {
+            localStorage.removeItem('deendrip_customer');
+          } catch {}
+        }
+      })
+      .catch(() => {});
+
     try {
       const stored = localStorage.getItem('deendrip_customer');
       if (stored) {
         const parsed = JSON.parse(stored);
-        setCustomerName(parsed.name || null);
+        setCustomerName(parsed.name || parsed.fullName || null);
+      }
+
+      if (typeof window !== 'undefined' && window.location.pathname !== '/checkout') {
+        const params = new URLSearchParams(window.location.search);
+        if (params.has('google_auth') || params.has('google_error')) {
+          setIsAccountOpen(true);
+        }
       }
 
       // Check if user explicitly cancelled the announcement bar
@@ -164,25 +219,37 @@ export default function Navbar() {
       }, 1200);
 
       return () => clearTimeout(timer);
-    } catch {}
+    } catch { }
   }, []);
 
-  // Close account dropdown on outside click
+  // Close account dropdown on outside click or Escape key
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (accountMenuRef.current && !accountMenuRef.current.contains(event.target as Node)) {
-        setAccountDropdownOpen(false);
+        closeAccountDropdown();
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        closeAccountDropdown();
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      clearDropdownTimer();
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
-  // Lock body scroll when mobile menu is open (only drawer scrolls)
+  // Lock body scroll when mobile menu or account modal is open
   useEffect(() => {
-    if (mobileMenuOpen) {
+    if (mobileMenuOpen || isAccountOpen) {
       document.body.style.overflow = 'hidden';
-      document.body.style.touchAction = 'none';
+      if (mobileMenuOpen) {
+        document.body.style.touchAction = 'none';
+      }
     } else {
       document.body.style.overflow = '';
       document.body.style.touchAction = '';
@@ -191,7 +258,7 @@ export default function Navbar() {
       document.body.style.overflow = '';
       document.body.style.touchAction = '';
     };
-  }, [mobileMenuOpen]);
+  }, [mobileMenuOpen, isAccountOpen]);
 
   const handleDismissAnnouncement = (e?: React.MouseEvent) => {
     if (e) {
@@ -203,7 +270,7 @@ export default function Navbar() {
     try {
       localStorage.setItem('deendrip_announcement_cancelled', 'true');
       localStorage.setItem('deendrip_announcement_cancelled_at', Date.now().toString());
-    } catch {}
+    } catch { }
   };
 
   const logoSrc = theme === 'light'
@@ -228,16 +295,27 @@ export default function Navbar() {
         className={`${styles.navbarRoot} ${isScrolled ? styles.navbarScrolled : ''} ${isVisible ? styles.navbarVisible : styles.navbarHidden}`}
       >
         {/* 1. Top Announcement Bar (In DOM, cleanly hidden via CSS in .navbarScrolled state) */}
-        {announcementVisible && !announcementDismissed && (
+        {announcementVisible && !announcementDismissed && liveStoreConfig?.announcementBarEnabled !== false && (
           <div className={styles.announcementBar}>
             <Link
-              href="/vouchers"
+              href={liveStoreConfig?.announcementLink || '/vouchers'}
               className={styles.announcementText}
               aria-label="View Active Vouchers & Promo Drops"
             >
-              <span className={styles.announcementHighlight}>FREE LAGOS DELIVERY</span>
-              <span>ON ORDERS OVER ₦120,000 •</span>
-              <span className={styles.announcementAction}>3 ACTIVE PROMOS LIVE →</span>
+              {liveStoreConfig?.announcementBar ? (
+                <>
+                  <span>{liveStoreConfig.announcementBar}</span>
+                  <span className={styles.announcementAction}> →</span>
+                </>
+              ) : (
+                <>
+                  <span className={styles.announcementHighlight}>FREE LAGOS DELIVERY</span>
+                  <span>ON ORDERS OVER ₦120,000 •</span>
+                  <span className={styles.announcementAction}>
+                    {liveStoreConfig?.promoCount ?? 3} ACTIVE PROMOS LIVE →
+                  </span>
+                </>
+              )}
             </Link>
             <button
               type="button"
@@ -257,356 +335,374 @@ export default function Navbar() {
         {/* 2. Main Header */}
         <header className={`${styles.header} ${isHomePage && !isScrolled ? styles.headerHome : ''}`}>
           <div className={styles.headerInner}>
-          {/* LEFT: Mobile Hamburger + Brand Logo + Desktop Nav */}
-          <div className={styles.leftSection}>
-            {/* Mobile Hamburger Drawer Trigger */}
-            <div className={styles.mobileToggle}>
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(true)}
-                aria-label="Open navigation menu"
-                className={styles.actionBtn}
-              >
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                  <line x1="3" y1="12" x2="21" y2="12" />
-                  <line x1="3" y1="6" x2="21" y2="6" />
-                  <line x1="3" y1="18" x2="21" y2="18" />
-                </svg>
-              </button>
+            {/* LEFT: Mobile Hamburger + Brand Logo + Desktop Nav */}
+            <div className={styles.leftSection}>
+              {/* Mobile Hamburger Drawer Trigger */}
+              <div className={styles.mobileToggle}>
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(true)}
+                  aria-label="Open navigation menu"
+                  className={styles.actionBtn}
+                >
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                    <line x1="3" y1="12" x2="21" y2="12" />
+                    <line x1="3" y1="6" x2="21" y2="6" />
+                    <line x1="3" y1="18" x2="21" y2="18" />
+                  </svg>
+                </button>
+              </div>
+
+              {/* Brand Logo */}
+              <Link href="/" aria-label="Deen Drip Home" className={styles.logoLink}>
+                <Image
+                  src={logoSrc}
+                  alt="Deen Drip"
+                  width={140}
+                  height={50}
+                  priority
+                  className={styles.logoImg}
+                />
+              </Link>
+
+              {/* Desktop Navigation Links */}
+              <nav className={styles.navLinksDesktop}>
+                <Link href="/shop" className={styles.navLink}>
+                  Shop
+                </Link>
+                <Link href="/collections" className={styles.navLink}>
+                  Collections
+                </Link>
+                <Link href="/about" className={styles.navLink}>
+                  About
+                </Link>
+              </nav>
             </div>
 
-            {/* Brand Logo */}
-            <Link href="/" aria-label="Deen Drip Home" className={styles.logoLink}>
-              <Image
-                src={logoSrc}
-                alt="Deen Drip"
-                width={140}
-                height={50}
-                priority
-                className={styles.logoImg}
-              />
-            </Link>
+            {/* CENTER: Desktop Search Bar with Instant Dropdown */}
+            <div className={styles.centerSection}>
+              <SearchBar />
+            </div>
 
-            {/* Desktop Navigation Links */}
-            <nav className={styles.navLinksDesktop}>
-              <Link href="/shop" className={styles.navLink}>
-                Shop
-              </Link>
-              <Link href="/collections" className={styles.navLink}>
-                Collections
-              </Link>
-              <Link href="/about" className={styles.navLink}>
-                About
-              </Link>
-            </nav>
-          </div>
-
-          {/* CENTER: Desktop Search Bar with Instant Dropdown */}
-          <div className={styles.centerSection}>
-            <SearchBar />
-          </div>
-
-          {/* RIGHT: Mobile Search Icon -> Account -> Theme Toggle -> Support -> Cart */}
-          <div className={styles.rightSection}>
-            {/* Mobile Search Icon Button (Inline in the row, placed before Login/Account) */}
-            <button
-              type="button"
-              onClick={() => setMobileSearchOpen(!mobileSearchOpen)}
-              className={`${styles.mobileSearchBtn} ${mobileSearchOpen ? styles.mobileSearchBtnActive : ''}`}
-              aria-label={mobileSearchOpen ? 'Close search' : 'Open search'}
-              title="Search store"
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                <circle cx="11" cy="11" r="8" />
-                <line x1="21" y1="21" x2="16.65" y2="16.65" />
-              </svg>
-            </button>
-
-            {/* Customer Account Button with Desktop Dropdown (Jumia Reference) */}
-            <div
-              className={styles.accountWrapper}
-              ref={accountMenuRef}
-              onMouseEnter={() => {
-                if (typeof window !== 'undefined' && window.innerWidth > 768) {
-                  setAccountDropdownOpen(true);
-                }
-              }}
-              onMouseLeave={() => {
-                if (typeof window !== 'undefined' && window.innerWidth > 768) {
-                  setAccountDropdownOpen(false);
-                }
-              }}
-            >
+            {/* RIGHT: Mobile Search Icon -> Account -> Theme Toggle -> Support -> Cart */}
+            <div className={styles.rightSection}>
+              {/* Mobile Search Icon Button (Inline in the row, placed before Login/Account) */}
               <button
                 type="button"
-                onClick={() => {
-                  if (typeof window !== 'undefined' && window.innerWidth <= 768) {
-                    setIsAccountOpen(true);
-                  } else {
-                    setAccountDropdownOpen(prev => !prev);
+                onClick={() => setMobileSearchOpen(!mobileSearchOpen)}
+                className={`${styles.mobileSearchBtn} ${mobileSearchOpen ? styles.mobileSearchBtnActive : ''}`}
+                aria-label={mobileSearchOpen ? 'Close search' : 'Open search'}
+                title="Search store"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+              </button>
+
+              {/* Customer Account Button with Desktop Dropdown (Jumia Reference) */}
+              <div
+                className={styles.accountWrapper}
+                ref={accountMenuRef}
+                onMouseEnter={() => {
+                  if (typeof window !== 'undefined' && window.innerWidth > 768) {
+                    clearDropdownTimer();
+                    setAccountDropdownOpen(true);
                   }
                 }}
-                className={`${styles.actionBtn} ${accountDropdownOpen ? styles.actionBtnActive : ''}`}
-                aria-label="Account login, orders, wishlist and vouchers"
-                aria-expanded={accountDropdownOpen}
+                onMouseLeave={() => {
+                  if (typeof window !== 'undefined' && window.innerWidth > 768) {
+                    if (accountDropdownPinned) return;
+                    clearDropdownTimer();
+                    dropdownCloseTimerRef.current = setTimeout(() => {
+                      setAccountDropdownOpen(false);
+                    }, 550);
+                  }
+                }}
               >
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                  <circle cx="12" cy="7" r="4" />
-                </svg>
-                <span className={styles.btnText}>
-                  {customerName ? `Hi, ${customerName.split(' ')[0]}` : 'Account'}
-                </span>
-                <svg
-                  width="10"
-                  height="10"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                  className={`${styles.dropdownChevron} ${accountDropdownOpen ? styles.dropdownChevronOpen : ''}`}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+                      setIsAccountOpen(true);
+                    } else {
+                      clearDropdownTimer();
+                      if (!accountDropdownOpen) {
+                        setAccountDropdownOpen(true);
+                        setAccountDropdownPinned(true);
+                      } else if (!accountDropdownPinned) {
+                        // Clicking while hovered pins it open so mouse movement won't close it
+                        setAccountDropdownPinned(true);
+                      } else {
+                        closeAccountDropdown();
+                      }
+                    }
+                  }}
+                  className={`${styles.actionBtn} ${accountDropdownOpen ? styles.actionBtnActive : ''}`}
+                  aria-label="Account login, orders, wishlist and vouchers"
+                  aria-expanded={accountDropdownOpen}
                 >
-                  <polyline points="6 9 12 15 18 9" />
-                </svg>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                    <circle cx="12" cy="7" r="4" />
+                  </svg>
+                  <span className={styles.btnText}>
+                    {customerName ? `Hi, ${customerName.split(' ')[0]}` : 'Account'}
+                  </span>
+                  <svg
+                    width="10"
+                    height="10"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    className={`${styles.dropdownChevron} ${accountDropdownOpen ? styles.dropdownChevronOpen : ''}`}
+                  >
+                    <polyline points="6 9 12 15 18 9" />
+                  </svg>
+                </button>
+
+                {/* Desktop Dropdown Popover */}
+                {accountDropdownOpen && (
+                  <div
+                    className={styles.accountDropdown}
+                    onMouseEnter={clearDropdownTimer}
+                  >
+                    {customerName ? (
+                      <>
+                        <div className={styles.dropdownUserBanner}>
+                          <div className={styles.dropdownAvatarSmall}>
+                            {customerName.charAt(0).toUpperCase()}
+                          </div>
+                          <div className={styles.dropdownUserBannerText}>
+                            <span className={styles.dropdownUserName}>Hi, {customerName}</span>
+                            <span className={styles.dropdownUserStatus}>✓ Verified Member</span>
+                          </div>
+                        </div>
+
+                        <div className={styles.dropdownList}>
+                          <button
+                            type="button"
+                            className={styles.dropdownItem}
+                            onClick={() => {
+                              closeAccountDropdown();
+                              setIsAccountOpen(true);
+                            }}
+                          >
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                              <circle cx="12" cy="7" r="4" />
+                            </svg>
+                            <span>My Account</span>
+                          </button>
+
+                          <Link
+                            href="/orders"
+                            className={styles.dropdownItem}
+                            onClick={closeAccountDropdown}
+                          >
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                              <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+                              <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+                              <line x1="12" y1="22.08" x2="12" y2="12" />
+                            </svg>
+                            <span>Orders & Tracking</span>
+                          </Link>
+
+                          <Link
+                            href="/wishlist"
+                            className={styles.dropdownItem}
+                            onClick={closeAccountDropdown}
+                          >
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                              <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                            </svg>
+                            <span>Saved Items / Wishlist</span>
+                          </Link>
+
+                          <Link
+                            href="/vouchers"
+                            className={styles.dropdownItem}
+                            onClick={closeAccountDropdown}
+                          >
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                              <rect x="2" y="4" width="20" height="16" rx="2" />
+                              <line x1="2" y1="10" x2="22" y2="10" />
+                            </svg>
+                            <span>Vouchers ({liveStoreConfig?.promoCount ?? 3} Available)</span>
+                          </Link>
+                        </div>
+
+                        <div className={styles.dropdownDivider} />
+
+                        <button
+                          type="button"
+                          className={styles.dropdownLogoutBtn}
+                          onClick={() => {
+                            try {
+                              localStorage.removeItem('deendrip_customer');
+                            } catch { }
+                            fetch('/api/customer/session', { method: 'DELETE' }).catch(() => {});
+                            setCustomerName(null);
+                            closeAccountDropdown();
+                          }}
+                        >
+                          Logout
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <div className={styles.dropdownAuthPrompt}>
+                          <button
+                            type="button"
+                            className={`btn btn-sky btn-sm ${styles.dropdownAuthBtn}`}
+                            onClick={() => {
+                              closeAccountDropdown();
+                              setIsAccountOpen(true);
+                            }}
+                          >
+                            Sign In / Register ↗
+                          </button>
+                        </div>
+
+                        <div className={styles.dropdownDivider} />
+
+                        <div className={styles.dropdownList}>
+                          <button
+                            type="button"
+                            className={styles.dropdownItem}
+                            onClick={() => {
+                              closeAccountDropdown();
+                              setIsAccountOpen(true);
+                            }}
+                          >
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                              <circle cx="12" cy="7" r="4" />
+                            </svg>
+                            <span>My Account</span>
+                          </button>
+
+                          <Link
+                            href="/orders"
+                            className={styles.dropdownItem}
+                            onClick={closeAccountDropdown}
+                          >
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                              <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+                              <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+                              <line x1="12" y1="22.08" x2="12" y2="12" />
+                            </svg>
+                            <span>Orders & Tracking</span>
+                          </Link>
+
+                          <Link
+                            href="/wishlist"
+                            className={styles.dropdownItem}
+                            onClick={closeAccountDropdown}
+                          >
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                              <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                            </svg>
+                            <span>Saved Items / Wishlist</span>
+                          </Link>
+
+                          <Link
+                            href="/vouchers"
+                            className={styles.dropdownItem}
+                            onClick={closeAccountDropdown}
+                          >
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                              <rect x="2" y="4" width="20" height="16" rx="2" />
+                              <line x1="2" y1="10" x2="22" y2="10" />
+                            </svg>
+                            <span>Vouchers ({liveStoreConfig?.promoCount ?? 3} Available)</span>
+                          </Link>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Compact Theme Toggle Button (Real SVG Sun / Moon, strictly no emojis) */}
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className={styles.themeBtnCompact}
+                aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              >
+                {theme === 'dark' ? (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                    <circle cx="12" cy="12" r="5" />
+                    <line x1="12" y1="1" x2="12" y2="3" />
+                    <line x1="12" y1="21" x2="12" y2="23" />
+                    <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+                    <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+                    <line x1="1" y1="12" x2="3" y2="12" />
+                    <line x1="21" y1="12" x2="23" y2="12" />
+                    <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+                    <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+                  </svg>
+                ) : (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                  </svg>
+                )}
               </button>
 
-              {/* Desktop Dropdown Popover */}
-              {accountDropdownOpen && (
-                <div className={styles.accountDropdown}>
-                  {customerName ? (
-                    <>
-                      <div className={styles.dropdownUserBanner}>
-                        <div className={styles.dropdownAvatarSmall}>
-                          {customerName.charAt(0).toUpperCase()}
-                        </div>
-                        <div className={styles.dropdownUserBannerText}>
-                          <span className={styles.dropdownUserName}>Hi, {customerName}</span>
-                          <span className={styles.dropdownUserStatus}>✓ Verified Member</span>
-                        </div>
-                      </div>
+              {/* Desktop Contact / Support Link */}
+              <Link
+                href="/contact"
+                className={`${styles.actionBtn} ${styles.contactBtnDesktop}`}
+                aria-label="Contact Customer Support"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                </svg>
+                <span className={styles.btnText}>Support</span>
+              </Link>
 
-                      <div className={styles.dropdownList}>
-                        <button
-                          type="button"
-                          className={styles.dropdownItem}
-                          onClick={() => {
-                            setAccountDropdownOpen(false);
-                            setIsAccountOpen(true);
-                          }}
-                        >
-                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                            <circle cx="12" cy="7" r="4" />
-                          </svg>
-                          <span>My Account</span>
-                        </button>
-
-                        <Link
-                          href="/orders"
-                          className={styles.dropdownItem}
-                          onClick={() => setAccountDropdownOpen(false)}
-                        >
-                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
-                            <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
-                            <line x1="12" y1="22.08" x2="12" y2="12" />
-                          </svg>
-                          <span>Orders & Tracking</span>
-                        </Link>
-
-                        <Link
-                          href="/wishlist"
-                          className={styles.dropdownItem}
-                          onClick={() => setAccountDropdownOpen(false)}
-                        >
-                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-                          </svg>
-                          <span>Saved Items / Wishlist</span>
-                        </Link>
-
-                        <Link
-                          href="/vouchers"
-                          className={styles.dropdownItem}
-                          onClick={() => setAccountDropdownOpen(false)}
-                        >
-                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <rect x="2" y="4" width="20" height="16" rx="2" />
-                            <line x1="2" y1="10" x2="22" y2="10" />
-                          </svg>
-                          <span>Vouchers (3 Available)</span>
-                        </Link>
-                      </div>
-
-                      <div className={styles.dropdownDivider} />
-
-                      <button
-                        type="button"
-                        className={styles.dropdownLogoutBtn}
-                        onClick={() => {
-                          try {
-                            localStorage.removeItem('deendrip_customer');
-                          } catch {}
-                          setCustomerName(null);
-                          setAccountDropdownOpen(false);
-                        }}
-                      >
-                        Logout
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <div className={styles.dropdownAuthPrompt}>
-                        <button
-                          type="button"
-                          className={`btn btn-sky btn-sm ${styles.dropdownAuthBtn}`}
-                          onClick={() => {
-                            setAccountDropdownOpen(false);
-                            setIsAccountOpen(true);
-                          }}
-                        >
-                          Sign In / Register ↗
-                        </button>
-                      </div>
-
-                      <div className={styles.dropdownDivider} />
-
-                      <div className={styles.dropdownList}>
-                        <button
-                          type="button"
-                          className={styles.dropdownItem}
-                          onClick={() => {
-                            setAccountDropdownOpen(false);
-                            setIsAccountOpen(true);
-                          }}
-                        >
-                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                            <circle cx="12" cy="7" r="4" />
-                          </svg>
-                          <span>My Account</span>
-                        </button>
-
-                        <Link
-                          href="/orders"
-                          className={styles.dropdownItem}
-                          onClick={() => setAccountDropdownOpen(false)}
-                        >
-                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
-                            <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
-                            <line x1="12" y1="22.08" x2="12" y2="12" />
-                          </svg>
-                          <span>Orders & Tracking</span>
-                        </Link>
-
-                        <Link
-                          href="/wishlist"
-                          className={styles.dropdownItem}
-                          onClick={() => setAccountDropdownOpen(false)}
-                        >
-                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-                          </svg>
-                          <span>Saved Items / Wishlist</span>
-                        </Link>
-
-                        <Link
-                          href="/vouchers"
-                          className={styles.dropdownItem}
-                          onClick={() => setAccountDropdownOpen(false)}
-                        >
-                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <rect x="2" y="4" width="20" height="16" rx="2" />
-                            <line x1="2" y1="10" x2="22" y2="10" />
-                          </svg>
-                          <span>Vouchers (3 Available)</span>
-                        </Link>
-                      </div>
-                    </>
-                  )}
-                </div>
-              )}
+              {/* Bag / Cart Button */}
+              <button
+                type="button"
+                onClick={() => setIsCartOpen(true)}
+                className={`${styles.cartBtn} ${cartBump ? styles.cartBump : ''}`}
+                aria-label={`Cart with ${itemCount} items`}
+              >
+                <span className={styles.cartIconWrap}>
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className={styles.cartIconSvg}
+                  >
+                    <path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z" />
+                    <line x1="3" y1="6" x2="21" y2="6" />
+                    <path d="M16 10a4 4 0 01-8 0" />
+                  </svg>
+                </span>
+                <span className={`${styles.cartBadge} ${cartBump ? styles.cartBadgeBump : ''}`}>{itemCount}</span>
+              </button>
             </div>
-
-            {/* Compact Theme Toggle Button (Real SVG Sun / Moon, strictly no emojis) */}
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className={styles.themeBtnCompact}
-              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-              title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            >
-              {theme === 'dark' ? (
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                  <circle cx="12" cy="12" r="5" />
-                  <line x1="12" y1="1" x2="12" y2="3" />
-                  <line x1="12" y1="21" x2="12" y2="23" />
-                  <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
-                  <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
-                  <line x1="1" y1="12" x2="3" y2="12" />
-                  <line x1="21" y1="12" x2="23" y2="12" />
-                  <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
-                  <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
-                </svg>
-              ) : (
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-                </svg>
-              )}
-            </button>
-
-            {/* Desktop Contact / Support Link */}
-            <Link
-              href="/contact"
-              className={`${styles.actionBtn} ${styles.contactBtnDesktop}`}
-              aria-label="Contact Customer Support"
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-              </svg>
-              <span className={styles.btnText}>Support</span>
-            </Link>
-
-            {/* Bag / Cart Button */}
-            <button
-              type="button"
-              onClick={() => setIsCartOpen(true)}
-              className={`${styles.cartBtn} ${cartBump ? styles.cartBump : ''}`}
-              aria-label={`Cart with ${itemCount} items`}
-            >
-              <span className={styles.cartIconWrap}>
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  className={styles.cartIconSvg}
-                >
-                  <path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z" />
-                  <line x1="3" y1="6" x2="21" y2="6" />
-                  <path d="M16 10a4 4 0 01-8 0" />
-                </svg>
-              </span>
-              <span className={`${styles.cartBadge} ${cartBump ? styles.cartBadgeBump : ''}`}>{itemCount}</span>
-            </button>
           </div>
-        </div>
 
-        {/* 3. Expandable Mobile Search Row (Only visible when mobileSearchOpen is true) */}
-        {mobileSearchOpen && (
-          <div className={styles.mobileSearchExpandable}>
-            <SearchBar
-              autoFocus={true}
-              onClose={() => setMobileSearchOpen(false)}
-              onSelect={() => setMobileSearchOpen(false)}
-            />
-          </div>
-        )}
+          {/* 3. Expandable Mobile Search Row (Only visible when mobileSearchOpen is true) */}
+          {mobileSearchOpen && (
+            <div className={styles.mobileSearchExpandable}>
+              <SearchBar
+                autoFocus={true}
+                onClose={() => setMobileSearchOpen(false)}
+                onSelect={() => setMobileSearchOpen(false)}
+              />
+            </div>
+          )}
         </header>
       </nav>
 

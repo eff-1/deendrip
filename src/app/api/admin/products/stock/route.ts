@@ -1,33 +1,37 @@
 import { NextResponse } from 'next/server';
-import { updateVariantStock, logAdminAction } from '@/lib/db';
-import { requireAdmin } from '@/lib/adminAuth';
+import { guardAdmin } from '@/lib/adminAuth';
+import { updateVariantStock } from '@/lib/db';
+import { recordAdminAudit } from '@/lib/enterpriseDb';
 
 export async function POST(request: Request) {
-  const admin = await requireAdmin();
-  if (!admin) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const g = await guardAdmin(request, 'inventory.manage');
+  if (!g.ok) return g.response;
 
   try {
     const body = await request.json().catch(() => null);
-    if (!body) return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
-
-    const { variantId, newStock } = body;
-
-    if (!variantId || typeof newStock !== 'number' || !Number.isInteger(newStock) || newStock < 0) {
-      return NextResponse.json({ error: 'Valid variant ID and non-negative integer stock quantity required' }, { status: 400 });
+    if (!body || !body.variantId || typeof body.newStock !== 'number') {
+      return NextResponse.json({ error: 'variantId and numeric newStock required' }, { status: 400 });
     }
 
-    const success = updateVariantStock(variantId, newStock);
-    if (!success) {
+    const sanitizedStock = Math.max(0, Math.round(body.newStock));
+    const ok = updateVariantStock(String(body.variantId), sanitizedStock);
+    if (!ok) {
       return NextResponse.json({ error: 'Variant not found' }, { status: 404 });
     }
 
-    logAdminAction(admin.id, admin.email, 'UPDATE_STOCK', 'variant', variantId, `Stock set to ${newStock}`);
+    await recordAdminAudit({
+      adminId: g.admin.id,
+      adminEmail: g.admin.email,
+      actorRole: g.admin.role,
+      action: 'UPDATE_STOCK',
+      resourceType: 'variant',
+      resourceId: String(body.variantId),
+      detail: `Stock set to ${sanitizedStock}`,
+      ipAddress: g.ip,
+    });
 
-    return NextResponse.json({ success: true, variantId, newStock });
-  } catch (error: unknown) {
-    const msg = error instanceof Error ? error.message : 'Failed to update stock';
-    return NextResponse.json({ error: msg }, { status: 500 });
+    return NextResponse.json({ success: true, variantId: body.variantId, stockQuantity: sanitizedStock });
+  } catch {
+    return NextResponse.json({ error: 'Failed to update stock' }, { status: 500 });
   }
 }

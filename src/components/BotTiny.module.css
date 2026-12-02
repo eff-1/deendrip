@@ -1,0 +1,212 @@
+.botContainer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  pointer-events: none;
+  position: relative;
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.botSvg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* Base Body Styles */
+.botHead {
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  transform-origin: 100px 95px;
+}
+
+.botAntenna {
+  transform-origin: 100px 30px;
+}
+
+.botAntennaTip {
+  animation: antennaGlow 2s infinite ease-in-out;
+}
+
+@keyframes antennaGlow {
+  0%, 100% {
+    fill: #38bdf8;
+    filter: drop-shadow(0 0 4px #38bdf8);
+  }
+  50% {
+    fill: #0284c7;
+    filter: drop-shadow(0 0 1px #0284c7);
+  }
+}
+
+/* Visor Screen */
+.botVisor {
+  fill: #0b0f19;
+  stroke: rgba(56, 189, 248, 0.3);
+  stroke-width: 2;
+  transition: all 0.3s ease;
+}
+
+/* Eyes default */
+.eye {
+  fill: #38bdf8;
+  filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.8));
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  transform-origin: center;
+}
+
+/* Blink Animation */
+.blinking .eye {
+  animation: naturalBlink 4s infinite;
+}
+
+@keyframes naturalBlink {
+  0%, 96%, 100% {
+    transform: scaleY(1);
+  }
+  98% {
+    transform: scaleY(0.1);
+  }
+}
+
+/* Arms & Hands */
+.armLeft, .armRight {
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  transform-origin: 55px 125px;
+}
+
+.armRight {
+  transform-origin: 145px 125px;
+}
+
+/* ── STATE 1: COVERING EYES (Password typing / masked) ── */
+.stateCoveringEyes .armLeft {
+  transform: translate(26px, -42px) rotate(38deg);
+}
+
+.stateCoveringEyes .armRight {
+  transform: translate(-26px, -42px) rotate(-38deg);
+}
+
+.stateCoveringEyes .botHead {
+  transform: translateY(2px);
+}
+
+/* ── STATE 2: PEEKING (Password view toggled on) ── */
+.statePeeking .armLeft {
+  transform: translate(14px, -36px) rotate(22deg);
+}
+
+.statePeeking .armRight {
+  transform: translate(-10px, -24px) rotate(-18deg);
+}
+
+.statePeeking .eyeRight {
+  transform: scale(1.15) translate(2px, 0);
+}
+
+.statePeeking .eyeLeft {
+  transform: scale(0.9) translate(-1px, 0);
+}
+
+/* ── STATE 3: OTP WATCHING (Digits entering) ── */
+.stateOtpWatching .botHead {
+  transform: translateY(3px) rotate(2deg);
+}
+
+.stateOtpWatching .eye {
+  transform: scale(1.08) translateY(2px);
+}
+
+/* ── STATE 4: OTP ERROR (Sad, shaking head & hands "No no no") ── */
+.stateOtpError .botHead {
+  animation: headShake 0.45s ease-in-out infinite alternate;
+}
+
+.stateOtpError .botVisor {
+  stroke: rgba(239, 68, 68, 0.6);
+}
+
+.stateOtpError .eye {
+  fill: #ef4444;
+  filter: drop-shadow(0 0 6px rgba(239, 68, 68, 0.8));
+}
+
+.stateOtpError .armLeft {
+  animation: handWaveLeft 0.35s ease-in-out infinite alternate;
+}
+
+.stateOtpError .armRight {
+  animation: handWaveRight 0.35s ease-in-out infinite alternate;
+}
+
+@keyframes headShake {
+  0% { transform: rotate(-5deg); }
+  100% { transform: rotate(5deg); }
+}
+
+@keyframes handWaveLeft {
+  0% { transform: translate(-4px, -18px) rotate(-16deg); }
+  100% { transform: translate(6px, -14px) rotate(10deg); }
+}
+
+@keyframes handWaveRight {
+  0% { transform: translate(4px, -18px) rotate(16deg); }
+  100% { transform: translate(-6px, -14px) rotate(-10deg); }
+}
+
+/* ── STATE 5: OTP SUCCESS (Joyful jump + Double Thumbs Up!) ── */
+.stateOtpSuccess .botHead {
+  animation: happyBounce 0.5s ease-in-out infinite alternate;
+}
+
+.stateOtpSuccess .botVisor {
+  stroke: rgba(16, 185, 129, 0.6);
+}
+
+.stateOtpSuccess .eye {
+  fill: #10b981;
+  filter: drop-shadow(0 0 8px rgba(16, 185, 129, 0.9));
+}
+
+.stateOtpSuccess .armLeft {
+  transform: translate(6px, -36px) rotate(-28deg);
+  animation: thumbsLeft 0.4s ease-in-out infinite alternate;
+}
+
+.stateOtpSuccess .armRight {
+  transform: translate(-6px, -36px) rotate(28deg);
+  animation: thumbsRight 0.4s ease-in-out infinite alternate;
+}
+
+@keyframes happyBounce {
+  0% { transform: translateY(0) scale(1); }
+  100% { transform: translateY(-7px) scale(1.04); }
+}
+
+@keyframes thumbsLeft {
+  0% { transform: translate(6px, -36px) rotate(-28deg); }
+  100% { transform: translate(6px, -42px) rotate(-22deg); }
+}
+
+@keyframes thumbsRight {
+  0% { transform: translate(-6px, -36px) rotate(28deg); }
+  100% { transform: translate(-6px, -42px) rotate(22deg); }
+}
+
+/* Sparkles on Success */
+.sparkleGroup {
+  animation: sparkleSpin 1.2s infinite ease-in-out;
+}
+
+@keyframes sparkleSpin {
+  0%, 100% {
+    opacity: 0.2;
+    transform: scale(0.8) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.2) rotate(180deg);
+  }
+}

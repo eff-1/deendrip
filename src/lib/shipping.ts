@@ -1,160 +1,303 @@
 /**
  * DEEN DRIP SHIPPING & LOGISTICS ENGINE
- * 
- * Supports:
- * 1. Within Lagos Delivery (Zoned by area / any place inserted, with free delivery over ₦120,000)
- * 2. South West & Near Cities (Benin Rate Card: SW States, Ilorin, Warri, Benin City)
- * 3. Abuja, Northern, Eastern & South-South States (Abuja Rate Card: North, East, SS, Asaba)
- * 4. Weight-based progressive tier calculation (0.5kg up to 10kg+)
+ *
+ * Covers every state, LGA, and neighborhood across Nigeria:
+ * 1. Special Fulfillment Options:
+ *    - Stockpiling (up to 2 months hold, ₦0 now)
+ *    - Pan Atlantic University Safe Locker — Cooperative Queens Hostel (₦2,500)
+ *    - Location Not Listed? (₦0 now; confirmed via support post-checkout)
+ * 2. Within Lagos Delivery (16 area tiers + standalone town rates, 24–72 hrs, Fri–Sun delivered Tue)
+ *    - Free Lagos delivery threshold optional via Admin / Promo
+ * 3. Interstate Home Delivery across all 36 States + FCT (2–5 working days after courier pickup)
  */
 
-export type ShippingZoneType = 'lagos' | 'south_west_benin' | 'abuja_north_east_ss';
+export type ShippingZoneType =
+  | 'lagos'
+  | 'south_west'
+  | 'south_east'
+  | 'south_south_1'
+  | 'south_south_2'
+  | 'kwara'
+  | 'fct_abuja'
+  | 'northern_states'
+  | 'pau_locker'
+  | 'stockpile'
+  | 'unlisted';
 
-export interface WeightTier {
-  maxKg: number;
-  amountNaira: number;
-}
+export type DeliveryMethodOption = 'standard' | 'stockpile' | 'pau_locker' | 'unlisted';
 
-// -------------------------------------------------------------
-// Zone 1: Abuja, Northern, Eastern & South-South States (Abuja Table)
-// -------------------------------------------------------------
-export const ABUJA_ZONE_TIERS: WeightTier[] = [
-  { maxKg: 0.5, amountNaira: 14500 },
-  { maxKg: 1.0, amountNaira: 14500 },
-  { maxKg: 1.5, amountNaira: 14500 },
-  { maxKg: 2.0, amountNaira: 14500 },
-  { maxKg: 2.5, amountNaira: 16500 },
-  { maxKg: 3.0, amountNaira: 19000 },
-  { maxKg: 3.5, amountNaira: 21000 },
-  { maxKg: 4.0, amountNaira: 23000 },
-  { maxKg: 4.5, amountNaira: 25000 },
-  { maxKg: 5.0, amountNaira: 27000 },
-  { maxKg: 5.5, amountNaira: 29000 },
-  { maxKg: 6.0, amountNaira: 31000 },
-  { maxKg: 6.5, amountNaira: 33000 },
-  { maxKg: 7.0, amountNaira: 35500 },
-  { maxKg: 7.5, amountNaira: 38000 },
-  { maxKg: 8.0, amountNaira: 40000 },
-  { maxKg: 8.5, amountNaira: 44000 },
-  { maxKg: 9.0, amountNaira: 46000 },
-  { maxKg: 9.5, amountNaira: 48000 },
-  { maxKg: 10.0, amountNaira: 52000 },
-];
-
-// -------------------------------------------------------------
-// Zone 2: South West, Ilorin, Warri & Benin (Benin Table)
-// -------------------------------------------------------------
-export const BENIN_ZONE_TIERS: WeightTier[] = [
-  { maxKg: 0.5, amountNaira: 7500 },
-  { maxKg: 1.0, amountNaira: 7500 },
-  { maxKg: 1.5, amountNaira: 7500 },
-  { maxKg: 2.0, amountNaira: 7500 },
-  { maxKg: 2.5, amountNaira: 9500 },
-  { maxKg: 3.0, amountNaira: 12000 },
-  { maxKg: 3.5, amountNaira: 14000 },
-  { maxKg: 4.0, amountNaira: 16500 },
-  { maxKg: 4.5, amountNaira: 18500 },
-  { maxKg: 5.0, amountNaira: 20800 },
-  { maxKg: 5.5, amountNaira: 22900 },
-  { maxKg: 6.0, amountNaira: 25000 },
-  { maxKg: 6.5, amountNaira: 27000 },
-  { maxKg: 7.0, amountNaira: 29000 },
-  { maxKg: 7.5, amountNaira: 31000 },
-  { maxKg: 8.0, amountNaira: 33000 },
-  { maxKg: 8.5, amountNaira: 35000 },
-  { maxKg: 9.0, amountNaira: 38000 },
-  { maxKg: 9.5, amountNaira: 40000 },
-  { maxKg: 10.0, amountNaira: 42000 },
-];
-
-// -------------------------------------------------------------
-// Lagos Intra-City Delivery Tiers (by Area / Any Place Inserted)
-// -------------------------------------------------------------
 export interface LagosAreaZone {
+  id: string;
   name: string;
   keywords: string[];
   amountNaira: number;
   description: string;
 }
 
+export const LAGOS_DISPATCH_NOTE =
+  'Delivery within Lagos takes 24–72 hours depending on when the order is placed. Orders placed Friday–Sunday are delivered on Tuesday (except in special cases).';
+
+export const INTERSTATE_DISPATCH_NOTE =
+  'Delivery outside Lagos typically takes 2–5 working days after pickup by the logistics company.';
+
+/**
+ * Ordered from most specific town overrides to broader corridor groups so every Lagos address
+ * matches its exact tariff cleanly.
+ */
 export const LAGOS_AREA_ZONES: LagosAreaZone[] = [
   {
-    name: 'Lagos Island / Lekki Corridor',
-    keywords: ['lekki', 'ikoyi', 'victoria island', 'vi', 'oniru', 'marina', 'cms', 'banana island', 'osapa', 'jakande', 'chevron'],
+    id: 'surulere',
+    name: 'Within Surulere',
+    keywords: [
+      'aguda',
+      'alaka',
+      'bode thomas',
+      'eric moore',
+      'ijesha',
+      'itire',
+      'lawanson',
+      'masha',
+      'ojuelegba',
+      'orile surulere',
+      'shitta',
+      'stadium',
+      'adeniran ogunsanya',
+      'ogunlana',
+      'akerele',
+      'surulere',
+    ],
+    amountNaira: 1500,
+    description:
+      'Aguda, Alaka, Bode Thomas, Eric Moore, Ijesha, Itire, Lawanson, Masha, Ojuelegba, Orile Surulere, Shitta, Stadium, Adeniran Ogunsanya, Ogunlana Drive, Akerele',
+  },
+  {
+    id: 'festac-direct',
+    name: 'Festac',
+    keywords: ['festac town', 'festac'],
     amountNaira: 3500,
-    description: 'Ikoyi, Victoria Island, Lekki Phase 1, Oniru, Chevron',
+    description: 'Festac Town corridor',
   },
   {
-    name: 'Lagos Mainland Urban',
-    keywords: ['ikeja', 'yaba', 'surulere', 'gbagada', 'maryland', 'ilupeju', 'magodo', 'ogudu', 'anthony', 'ojota', 'mushin', 'shomolu', 'bariga', 'ebute metta', 'alapere', 'ketu', 'festac', 'mile 2', 'apapa'],
-    amountNaira: 3000,
-    description: 'Ikeja, Yaba, Surulere, Gbagada, Maryland, Magodo, Festac',
-  },
-  {
-    name: 'Lekki Suburbs & Ajah Axis',
-    keywords: ['ajah', 'sangotedo', 'abraham adesanya', 'awoyaya', 'lakowe', 'bogije', 'eleko', 'vgc', 'ikate', 'ilasan'],
+    id: 'alakuko-direct',
+    name: 'Alakuko',
+    keywords: ['alakuko'],
     amountNaira: 4500,
-    description: 'Ajah, Sangotedo, Abraham Adesanya, Awoyaya, Lakowe',
+    description: 'Alakuko corridor',
   },
   {
-    name: 'Lagos Outskirts & Extended Borders',
-    keywords: ['ikorodu', 'epe', 'badagry', 'alimosho', 'egbeda', 'ipaja', 'ijegun', 'igando', 'lasu', 'iba', 'sango', 'ojodu berger', 'mowe', 'ibafo'],
-    amountNaira: 5500,
-    description: 'Ikorodu, Epe, Badagry, Alimosho, Egbeda, Ipaja, Berger',
+    id: 'mainland-1',
+    name: 'Lagos Mainland 1',
+    keywords: [
+      'oshodi',
+      'isolo',
+      'ajao estate',
+      'costain',
+      'yaba',
+      'unilag',
+      'bariga',
+      'okota',
+      'amuwo odofin',
+      'amuwo-odofin',
+      'mushin',
+      'fadeyi',
+      'oyingbo',
+      'ilupeju',
+      'obanikoro',
+      'shomolu',
+      'ebute metta',
+      'akoka',
+      'sabo',
+      'palmgrove',
+      'onipanu',
+    ],
+    amountNaira: 3000,
+    description:
+      'Oshodi, Isolo, Ajao Estate, Costain, Yaba, Unilag, Bariga, Okota, Amuwo Odofin, Mushin, Fadeyi, Oyingbo, Ilupeju, Obanikoro, Shomolu',
+  },
+  {
+    id: 'mainland-2',
+    name: 'Lagos Mainland 2',
+    keywords: ['oregun', 'gbagada', 'ogudu', 'maryland', 'ojota', 'alapere', 'kosofe'],
+    amountNaira: 3500,
+    description: 'Oregun, Gbagada, Ogudu, Maryland, Ojota',
+  },
+  {
+    id: 'mainland-3',
+    name: 'Lagos Mainland 3',
+    keywords: [
+      'ikeja gra',
+      'ikeja',
+      'ogba',
+      'allen',
+      'airport',
+      'alausa',
+      'opebi',
+      'anthony',
+      'computer village',
+      'satellite',
+      'mazamaza',
+      'ejigbo',
+      'isheri osun',
+      'akowonjo',
+      'mafoluku',
+    ],
+    amountNaira: 3500,
+    description:
+      'Ikeja GRA, Ogba, Allen, Airport, Alausa, Opebi, Anthony, Computer Village, Satellite, Mazamaza, Ejigbo, Isheri Osun, Akowonjo',
+  },
+  {
+    id: 'mainland-4',
+    name: 'Lagos Mainland 4',
+    keywords: [
+      'fagba',
+      'idimu',
+      'mangoro',
+      'agege',
+      'pen cinema',
+      'egbeda',
+      'omole',
+      'ipaja',
+      'magodo',
+      'igando',
+      'ikotun',
+      'ijegun',
+      'ketu',
+      'dopemu',
+      'apapa',
+      'ajegunle',
+      'ajeromi',
+      'olodi',
+      'isheri',
+      'alimosho',
+    ],
+    amountNaira: 4000,
+    description:
+      'Fagba, Idimu, Mangoro, Agege, Egbeda, Omole, Ipaja, Magodo, Igando, Ikotun, Ijegun, Ketu, Dopemu, Apapa, Ajegunle, Isheri',
+  },
+  {
+    id: 'mainland-5',
+    name: 'Lagos Mainland 5',
+    keywords: [
+      'iju',
+      'abule egba',
+      'lasu',
+      'isashi',
+      'iba',
+      'ojodu',
+      'ayobo',
+      'mile 12',
+      'command',
+      'iyana ekoro',
+    ],
+    amountNaira: 4500,
+    description: 'Iju, Abule Egba, LASU, Isashi, Iba, Ojodu, Ayobo, Mile 12, Command, Iyana Ekoro',
+  },
+  {
+    id: 'border-opic-ijaiye',
+    name: 'Ijaiye / Alagbado / Opic',
+    keywords: ['ijaiye', 'ifako-ijaiye', 'alagbado', 'irawo', 'kola ait', 'kola', 'opic'],
+    amountNaira: 5000,
+    description: 'Ijaiye, Alagbado, Irawo, Kola AIT, Opic',
+  },
+  {
+    id: 'ikorodu-1',
+    name: 'Owode / Ogolonto / Ikorodu Garage',
+    keywords: ['owode', 'ogolonto', 'ikorodu garage', 'odogunyan', 'ojokoro'],
+    amountNaira: 5000,
+    description: 'Owode, Ogolonto, Ikorodu Garage, Odogunyan, Ojokoro',
+  },
+  {
+    id: 'ikorodu-2',
+    name: 'Itamaga / Ijede / Ikorodu',
+    keywords: ['itamaga', 'ijede', 'elepe', 'laspotech', 'ikorodu', 'igbogbo', 'agric', 'ogijo'],
+    amountNaira: 6000,
+    description: 'Itamaga, Ijede, Elepe, Laspotech, Ikorodu',
+  },
+  {
+    id: 'extended-west',
+    name: 'Iyana Era / Ijanikin / Agbara',
+    keywords: ['iyana era', 'ijanikin', 'agbara', 'badagry', 'alaba', 'okokomaiko'],
+    amountNaira: 6500,
+    description: 'Iyana Era, Ijanikin, Agbara',
+  },
+  {
+    id: 'island-1',
+    name: 'Island 1',
+    keywords: ['marina', 'ikoyi', 'victoria island', 'oniru', 'banana island', 'cms', 'broad street', 'idumota', 'lagos island'],
+    amountNaira: 4000,
+    description: 'Marina, Ikoyi, VI, Oniru',
+  },
+  {
+    id: 'island-2',
+    name: 'Island 2',
+    keywords: [
+      'lekki phase 1',
+      'osapa',
+      'ologolo',
+      'agungi',
+      'idado',
+      'igbo efon',
+      'jakande',
+      'alpha beach',
+      'ikate',
+      'ilasan',
+      'eti-osa',
+      'lekki',
+    ],
+    amountNaira: 4500,
+    description: 'Lekki Phase 1, Osapa, Ologolo, Agungi, Idado, Igbo Efon, Jakande Lekki, Alpha Beach',
+  },
+  {
+    id: 'island-3',
+    name: 'Island 3',
+    keywords: ['ikota', 'vgc', 'chevron', 'orchid', 'lekki county'],
+    amountNaira: 4500,
+    description: 'Ikota, VGC, Chevron, Orchid, Lekki County',
+  },
+  {
+    id: 'island-4',
+    name: 'Island 4',
+    keywords: ['ajah', 'badore', 'sangotedo', 'langbasa', 'addo road', 'abraham adesanya', 'ibeju-lekki', 'ibeju lekki'],
+    amountNaira: 6000,
+    description: 'Ajah, Badore, Sangotedo, Langbasa, Addo Road',
+  },
+  {
+    id: 'abijo-awoyaya',
+    name: 'Abijo / Awoyaya',
+    keywords: ['abijo', 'awoyaya', 'lakowe', 'bogije', 'eleko', 'epe'],
+    amountNaira: 6000,
+    description: 'Abijo, Awoyaya',
   },
 ];
 
-export const LAGOS_DEFAULT_FEE_NAIRA = 3500;
+export const LAGOS_DEFAULT_FEE_NAIRA = 4000;
 export const LAGOS_FREE_DELIVERY_THRESHOLD_KOBO = 12000000; // ₦120,000
 
-// -------------------------------------------------------------
-// State & City Classification Lists
-// -------------------------------------------------------------
-
-// Group 2: South West States (Oyo, Ogun, Osun, Ondo, Ekiti) + Special Cities (Ilorin, Warri, Benin)
-export const SOUTH_WEST_STATES = ['Oyo', 'Ogun', 'Osun', 'Ondo', 'Ekiti'];
-export const BENIN_SPECIAL_CITIES = ['Benin', 'Benin City', 'Warri', 'Ilorin'];
-
-// Group 1: All Northern States
+export const SOUTH_WEST_STATES = ['ekiti', 'ogun', 'ondo', 'osun', 'oyo'];
+export const SOUTH_EAST_STATES = ['abia', 'anambra', 'ebonyi', 'enugu', 'imo'];
+export const SOUTH_SOUTH_1_STATES = ['bayelsa', 'delta', 'edo', 'rivers'];
+export const SOUTH_SOUTH_2_STATES = ['akwa ibom', 'cross river'];
+export const KWARA_STATES = ['kwara', 'ilorin'];
+export const FCT_ABUJA_STATES = ['abuja', 'fct'];
 export const NORTHERN_STATES = [
-  'Abuja (FCT)',
-  'Kano',
-  'Kaduna',
-  'Katsina',
-  'Sokoto',
-  'Kebbi',
-  'Zamfara',
-  'Jigawa',
-  'Bauchi',
-  'Gombe',
-  'Adamawa',
-  'Borno',
-  'Yobe',
-  'Taraba',
-  'Niger',
-  'Plateau',
-  'Nasarawa',
-  'Benue',
-  'Kogi',
-];
-
-// Group 1: All Eastern States (South East)
-export const EASTERN_STATES = [
-  'Abia',
-  'Anambra',
-  'Ebonyi',
-  'Enugu',
-  'Imo',
-];
-
-// Group 1: All South-South States (Except Warri & Benin handled separately)
-export const SOUTH_SOUTH_STATES = [
-  'Rivers',
-  'Akwa Ibom',
-  'Cross River',
-  'Bayelsa',
-  'Delta', // Delta contains Asaba (Group 1) and Warri (Group 2)
-  'Edo',   // Edo contains Benin (Group 2) and other parts
+  'adamawa',
+  'bauchi',
+  'benue',
+  'borno',
+  'gombe',
+  'jigawa',
+  'kaduna',
+  'kano',
+  'katsina',
+  'kebbi',
+  'kogi',
+  'nasarawa',
+  'niger',
+  'plateau',
+  'sokoto',
+  'taraba',
+  'yobe',
+  'zamfara',
 ];
 
 // Complete list of Nigerian States for Checkout Dropdowns
@@ -209,126 +352,84 @@ export function getEstimatedItemWeightKg(category?: string, productName?: string
     return 0.18;
   }
   if (cat === 'hoodies-polos' || name.includes('hoodie') || name.includes('jalab')) {
-    return 0.90;
+    return 0.9;
   }
   if (cat === 'trousers' || name.includes('cargo') || name.includes('pant') || name.includes('jean')) {
     return 0.65;
   }
   if (cat === 'tracksuits' || name.includes('tracksuit') || name.includes('set')) {
-    return 1.10;
+    return 1.1;
   }
   if (cat === 'shirts' || name.includes('jacket') || name.includes('jersey')) {
-    return 0.50;
+    return 0.5;
   }
-  // Standard Graphic Tees / T-Shirts (280 GSM)
   return 0.35;
 }
 
-/**
- * Compute total cart weight from items
- */
-export function calculateCartTotalWeightKg(items: Array<{ category?: string; name?: string; quantity: number }>): number {
+export function calculateCartTotalWeightKg(
+  items: Array<{ category?: string; name?: string; quantity: number }>
+): number {
   if (!items || items.length === 0) return 0.5;
   const total = items.reduce((sum, item) => {
     const weight = getEstimatedItemWeightKg(item.category, item.name);
-    return sum + (weight * item.quantity);
+    return sum + weight * item.quantity;
   }, 0);
   return Math.max(0.5, Math.round(total * 10) / 10);
 }
 
 // -------------------------------------------------------------
-// Core Zone Resolver
+// Core Nigerian Region / Zone Resolver
 // -------------------------------------------------------------
-export function resolveShippingZone(state: string, city: string = ''): ShippingZoneType {
-  const stateClean = state.trim().toLowerCase();
-  const cityClean = city.trim().toLowerCase();
+export function resolveShippingZone(
+  state: string,
+  city: string = ''
+): Exclude<ShippingZoneType, 'pau_locker' | 'stockpile' | 'unlisted'> {
+  const s = `${state} ${city}`.trim().toLowerCase();
+  const stateLower = state.trim().toLowerCase();
 
-  // 1. Within Lagos
-  if (stateClean.includes('lagos')) {
-    return 'lagos';
-  }
-
-  // 2. Special city overrides for Benin Rate Card
-  // Warri, Benin, Ilorin
-  if (
-    cityClean.includes('warri') ||
-    cityClean.includes('benin') ||
-    cityClean.includes('ilorin') ||
-    stateClean.includes('benin') ||
-    stateClean.includes('warri') ||
-    stateClean.includes('ilorin')
-  ) {
-    return 'south_west_benin';
-  }
-
-  // Asaba specifically belongs to Group 1 (Abuja Table)
-  if (cityClean.includes('asaba')) {
-    return 'abuja_north_east_ss';
-  }
-
-  // 3. South West States -> Benin Rate Card
-  for (const sw of SOUTH_WEST_STATES) {
-    if (stateClean.includes(sw.toLowerCase())) {
-      return 'south_west_benin';
-    }
-  }
-
-  // If Kwara State -> Benin Rate Card (Ilorin is in Kwara)
-  if (stateClean.includes('kwara')) {
-    return 'south_west_benin';
-  }
-
-  // If Edo State and no specific city -> defaults to Benin Rate Card
-  if (stateClean.includes('edo')) {
-    return 'south_west_benin';
-  }
-
-  // If Delta State and no specific city:
-  // If city is Warri -> already handled above (Benin card)
-  // Otherwise Delta (including Asaba) -> Abuja card
-  if (stateClean.includes('delta')) {
-    return 'abuja_north_east_ss';
-  }
-
-  // 4. All other states (North, East, South-South, Abuja) -> Abuja Table
-  return 'abuja_north_east_ss';
+  if (stateLower.includes('lagos')) return 'lagos';
+  if (SOUTH_WEST_STATES.some((k) => stateLower.includes(k) || s.includes(k))) return 'south_west';
+  if (SOUTH_EAST_STATES.some((k) => stateLower.includes(k) || s.includes(k))) return 'south_east';
+  if (SOUTH_SOUTH_2_STATES.some((k) => stateLower.includes(k) || s.includes(k))) return 'south_south_2';
+  if (SOUTH_SOUTH_1_STATES.some((k) => stateLower.includes(k) || s.includes(k))) return 'south_south_1';
+  if (KWARA_STATES.some((k) => stateLower.includes(k) || s.includes(k))) return 'kwara';
+  if (FCT_ABUJA_STATES.some((k) => stateLower.includes(k))) return 'fct_abuja';
+  return 'northern_states';
 }
 
-// -------------------------------------------------------------
-// Rate Lookup by Weight
-// -------------------------------------------------------------
-export function getWeightTierAmountNaira(tiers: WeightTier[], weightKg: number): number {
-  const roundedWeight = Math.ceil(weightKg * 2) / 2; // round up to nearest 0.5kg
-  const tier = tiers.find(t => t.maxKg >= roundedWeight);
-
-  if (tier) {
-    return tier.amountNaira;
+function matchesKeywordWholeOrPhrase(haystack: string, keyword: string): boolean {
+  if (keyword === 'vi' || keyword === 'iba' || keyword === 'iju' || keyword === 'ait') {
+    const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, 'i').test(haystack);
   }
-
-  // Over 10kg: base 10kg rate + increment per additional 0.5kg
-  const maxTier = tiers[tiers.length - 1];
-  const excessKg = roundedWeight - maxTier.maxKg;
-  const extraSteps = Math.ceil(excessKg / 0.5);
-  const stepRate = tiers === ABUJA_ZONE_TIERS ? 2500 : 1800;
-  return maxTier.amountNaira + (extraSteps * stepRate);
+  return haystack.includes(keyword);
 }
 
-// -------------------------------------------------------------
-// Lagos Area Fee Resolver
-// -------------------------------------------------------------
-export function resolveLagosDeliveryFeeNaira(locationText: string = ''): { amountNaira: number; matchedZone: string } {
+export function resolveLagosDeliveryFeeNaira(locationText: string = ''): {
+  amountNaira: number;
+  matchedZone: string;
+  zoneId: string;
+} {
   const text = locationText.toLowerCase();
 
   for (const zone of LAGOS_AREA_ZONES) {
     for (const kw of zone.keywords) {
-      if (text.includes(kw)) {
-        return { amountNaira: zone.amountNaira, matchedZone: zone.name };
+      if (matchesKeywordWholeOrPhrase(text, kw)) {
+        return { amountNaira: zone.amountNaira, matchedZone: zone.name, zoneId: zone.id };
       }
     }
   }
 
-  // Default Lagos fee if no specific keyword matched ("any place inserted")
-  return { amountNaira: LAGOS_DEFAULT_FEE_NAIRA, matchedZone: 'Standard Lagos Urban' };
+  // Check VI abbreviation explicitly for Victoria Island / VI
+  if (/\bvi\b/i.test(locationText)) {
+    return { amountNaira: 4000, matchedZone: 'Island 1', zoneId: 'island-1' };
+  }
+
+  return {
+    amountNaira: LAGOS_DEFAULT_FEE_NAIRA,
+    matchedZone: 'Standard Lagos Delivery',
+    zoneId: 'lagos-default',
+  };
 }
 
 // -------------------------------------------------------------
@@ -339,7 +440,15 @@ export interface ShippingCalculationParams {
   city?: string;
   address?: string;
   subtotalKobo: number;
-  totalWeightKg: number;
+  totalWeightKg?: number;
+  deliveryMethod?: DeliveryMethodOption | string | null;
+  freeLagosThresholdKobo?: number;
+  dynamicZones?: Array<{
+    id: string;
+    feeKobo: number;
+    freeThresholdKobo: number | null;
+    isActive: boolean;
+  }>;
 }
 
 export interface ShippingCalculationResult {
@@ -358,63 +467,113 @@ export function calculateOrderShipping({
   city = '',
   address = '',
   subtotalKobo,
-  totalWeightKg,
+  totalWeightKg = 1.0,
+  deliveryMethod = 'standard',
+  freeLagosThresholdKobo,
+  dynamicZones,
 }: ShippingCalculationParams): ShippingCalculationResult {
-  const zone = resolveShippingZone(state, city);
   const roundedWeight = Math.max(0.5, Math.ceil(totalWeightKg * 2) / 2);
+  const methodClean = String(deliveryMethod || 'standard').trim().toLowerCase();
+
+  if (methodClean === 'stockpile') {
+    return {
+      zone: 'stockpile',
+      zoneLabel: 'Stockpiling (Hold up to 2 Months)',
+      deliveryFeeKobo: 0,
+      deliveryFeeNaira: 0,
+      isFreeDelivery: false,
+      weightKg: roundedWeight,
+      weightBracketLabel: `${roundedWeight} KG`,
+      notes: 'You can stockpile your items for up to 2 months. Delivery fee is paid when ready to ship.',
+    };
+  }
+
+  if (methodClean === 'pau_locker') {
+    return {
+      zone: 'pau_locker',
+      zoneLabel: 'Pan Atlantic University Safe Locker (Cooperative Queens Hostel)',
+      deliveryFeeKobo: 250000,
+      deliveryFeeNaira: 2500,
+      isFreeDelivery: false,
+      weightKg: roundedWeight,
+      weightBracketLabel: `${roundedWeight} KG`,
+      notes: 'Pickup is done the day after your order is placed; delivery to the safe locker takes 1–3 days after pickup.',
+    };
+  }
+
+  if (methodClean === 'unlisted') {
+    return {
+      zone: 'unlisted',
+      zoneLabel: 'Location Not Listed (Confirm Fee After Checkout)',
+      deliveryFeeKobo: 0,
+      deliveryFeeNaira: 0,
+      isFreeDelivery: false,
+      weightKg: roundedWeight,
+      weightBracketLabel: `${roundedWeight} KG`,
+      notes: 'Contact us after checkout to confirm the delivery fee and dispatch timeline for your area.',
+    };
+  }
+
+  const findZoneOverride = (id: string) => dynamicZones?.find((z) => z.id === id && z.isActive);
+  const zone = resolveShippingZone(state, city);
 
   if (zone === 'lagos') {
-    // Check free delivery threshold
-    if (subtotalKobo >= LAGOS_FREE_DELIVERY_THRESHOLD_KOBO) {
+    const locationText = `${city} ${address}`.toLowerCase();
+    const { amountNaira, matchedZone } = resolveLagosDeliveryFeeNaira(locationText);
+    const effectiveFeeKobo = amountNaira * 100;
+    const effectiveFreeThreshold = freeLagosThresholdKobo ?? LAGOS_FREE_DELIVERY_THRESHOLD_KOBO;
+
+    if (effectiveFreeThreshold > 0 && subtotalKobo >= effectiveFreeThreshold) {
+      const threshNaira = Math.round(effectiveFreeThreshold / 100).toLocaleString();
       return {
         zone: 'lagos',
-        zoneLabel: 'Lagos Fast Track (Free Delivery Promo)',
+        zoneLabel: `Lagos — ${matchedZone} (Free Delivery)`,
         deliveryFeeKobo: 0,
         deliveryFeeNaira: 0,
         isFreeDelivery: true,
         weightKg: roundedWeight,
         weightBracketLabel: `${roundedWeight} KG`,
-        notes: 'Qualifies for Free Lagos Delivery (Orders over ₦120,000)',
+        notes: `Qualifies for Free Lagos Delivery (Orders ₦${threshNaira}+). ${LAGOS_DISPATCH_NOTE}`,
       };
     }
 
-    const { amountNaira, matchedZone } = resolveLagosDeliveryFeeNaira(`${city} ${address}`);
     return {
       zone: 'lagos',
-      zoneLabel: `Lagos (${matchedZone})`,
-      deliveryFeeKobo: amountNaira * 100,
-      deliveryFeeNaira: amountNaira,
+      zoneLabel: `Lagos — ${matchedZone}`,
+      deliveryFeeKobo: effectiveFeeKobo,
+      deliveryFeeNaira: Math.round(effectiveFeeKobo / 100),
       isFreeDelivery: false,
       weightKg: roundedWeight,
       weightBracketLabel: `${roundedWeight} KG`,
-      notes: `Lagos intra-city delivery for ${matchedZone}`,
+      notes: LAGOS_DISPATCH_NOTE,
     };
   }
 
-  if (zone === 'south_west_benin') {
-    const amountNaira = getWeightTierAmountNaira(BENIN_ZONE_TIERS, roundedWeight);
-    return {
-      zone: 'south_west_benin',
-      zoneLabel: 'South West, Ilorin, Warri & Benin (Direct Interstate Dispatch)',
-      deliveryFeeKobo: amountNaira * 100,
-      deliveryFeeNaira: amountNaira,
-      isFreeDelivery: false,
-      weightKg: roundedWeight,
-      weightBracketLabel: `${roundedWeight} KG Tier`,
-      notes: `Courier Interstate Dispatch (2–4 business days)`,
-    };
-  }
+  const regionalMap: Record<
+    Exclude<ShippingZoneType, 'lagos' | 'pau_locker' | 'stockpile' | 'unlisted'>,
+    { label: string; feeNaira: number; dynamicId?: string }
+  > = {
+    south_west: { label: 'South West Home Delivery', feeNaira: 5000, dynamicId: 'zone-southwest' },
+    south_east: { label: 'South East Home Delivery', feeNaira: 6000 },
+    south_south_1: { label: 'South South Home Delivery 1 (Bayelsa / Delta / Edo / Rivers)', feeNaira: 6000 },
+    south_south_2: { label: 'South South Home Delivery 2 (Akwa Ibom / Cross River)', feeNaira: 7000 },
+    kwara: { label: 'Kwara State Home Delivery', feeNaira: 6000 },
+    fct_abuja: { label: 'FCT (Abuja) Home Delivery', feeNaira: 6500 },
+    northern_states: { label: 'Northern States — Interstate Home Delivery', feeNaira: 6500 },
+  };
 
-  // Abuja, North, East, South-South
-  const amountNaira = getWeightTierAmountNaira(ABUJA_ZONE_TIERS, roundedWeight);
+  const regionCfg = regionalMap[zone];
+  const dynamicMatch = regionCfg.dynamicId ? findZoneOverride(regionCfg.dynamicId) : undefined;
+  const effectiveFeeKobo = dynamicMatch ? dynamicMatch.feeKobo : regionCfg.feeNaira * 100;
+
   return {
-    zone: 'abuja_north_east_ss',
-    zoneLabel: 'Abuja, Northern, Eastern & South-South States (Interstate Logistics)',
-    deliveryFeeKobo: amountNaira * 100,
-    deliveryFeeNaira: amountNaira,
+    zone,
+    zoneLabel: regionCfg.label,
+    deliveryFeeKobo: effectiveFeeKobo,
+    deliveryFeeNaira: Math.round(effectiveFeeKobo / 100),
     isFreeDelivery: false,
     weightKg: roundedWeight,
-    weightBracketLabel: `${roundedWeight} KG Tier`,
-    notes: `Courier Priority Interstate Dispatch (3–5 business days)`,
+    weightBracketLabel: `${roundedWeight} KG`,
+    notes: INTERSTATE_DISPATCH_NOTE,
   };
 }

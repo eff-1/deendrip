@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getProducts } from '@/lib/db';
+import { getProductsAsync } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ products: [] });
     }
 
-    const products = getProducts({ searchQuery: query });
+    const products = await getProductsAsync({ searchQuery: query, publishedOnly: true });
     return NextResponse.json({ products: products.slice(0, 8) });
   } catch (error: unknown) {
     console.error('Search API error:', error);

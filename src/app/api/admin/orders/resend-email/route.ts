@@ -1,43 +1,64 @@
 import { NextResponse } from 'next/server';
-import { requireAdmin } from '@/lib/adminAuth';
-import { getOrderByReferenceAsync, logAdminAction } from '@/lib/db';
-import { sendOrderConfirmationEmail, sendOrderShippedEmail } from '@/lib/email';
+import { guardAdmin } from '@/lib/adminAuth';
+import { getOrderByReferenceAsync } from '@/lib/db';
+import {
+  sendOrderConfirmationEmail,
+  sendOrderShippedEmail,
+  sendOrderDeliveredEmail,
+} from '@/lib/email';
+import { recordAdminAudit } from '@/lib/enterpriseDb';
 
 export async function POST(request: Request) {
-  const admin = await requireAdmin();
-  if (!admin) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
+  const g = await guardAdmin(request, ['orders.manage', 'notifications.manage']);
+  if (!g.ok) return g.response;
 
   try {
     const body = await request.json().catch(() => null);
     if (!body || !body.orderReference || !body.type) {
-      return NextResponse.json({ error: 'orderReference and type (confirmation | shipped) are required' }, { status: 400 });
+      return NextResponse.json(
+        { error: 'orderReference and type (confirmation | shipped | delivered) are required.' },
+        { status: 400 }
+      );
     }
 
     const { orderReference, type, targetEmail } = body;
-    const order = await getOrderByReferenceAsync(orderReference);
+    const order = await getOrderByReferenceAsync(String(orderReference));
     if (!order) {
-      return NextResponse.json({ error: 'Order not found' }, { status: 404 });
+      return NextResponse.json({ error: 'Order not found.' }, { status: 404 });
     }
 
-    // Allow override of target email if customer changed email or requested to alternate address
-    const targetOrder = targetEmail ? { ...order, customerEmail: targetEmail.trim().toLowerCase() } : order;
+    const targetOrder = targetEmail
+      ? { ...order, customerEmail: String(targetEmail).trim().toLowerCase() }
+      : order;
 
     let success = false;
     if (type === 'confirmation') {
       success = await sendOrderConfirmationEmail(targetOrder);
     } else if (type === 'shipped') {
       success = await sendOrderShippedEmail(targetOrder, targetOrder.trackingReference || undefined);
+    } else if (type === 'delivered') {
+      success = await sendOrderDeliveredEmail(targetOrder);
     } else {
-      return NextResponse.json({ error: 'Invalid email type. Must be confirmation or shipped' }, { status: 400 });
+      return NextResponse.json(
+        { error: 'Invalid email type. Must be confirmation, shipped, or delivered.' },
+        { status: 400 }
+      );
     }
 
-    logAdminAction(admin.id, admin.email, 'RESEND_EMAIL', 'order', orderReference, `Type: ${type} → ${targetOrder.customerEmail}`);
+    await recordAdminAudit({
+      adminId: g.admin.id,
+      adminEmail: g.admin.email,
+      actorRole: g.admin.role,
+      action: 'RESEND_ORDER_EMAIL',
+      resourceType: 'order',
+      resourceId: order.orderReference,
+      detail: `${type} → ${targetOrder.customerEmail}`,
+      ipAddress: g.ip,
+    });
 
     return NextResponse.json({ success, recipient: targetOrder.customerEmail, type });
-  } catch (error: unknown) {
-    const msg = error instanceof Error ? error.message : 'Failed to resend email';
-    return NextResponse.json({ error: msg }, { status: 500 });
+  } catch (error) {
+    console.error('Resend order email error:', error);
+    return NextResponse.json({ error: 'Failed to resend email.' }, { status: 500 });
   }
 }

@@ -99,21 +99,59 @@
   color: var(--accent-vibrant);
 }
 
+.socialRow {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-top: 0.25rem;
+}
+
+.socialIconBtn {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid #262933;
+  background-color: #111318;
+  color: #e2e8f0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color var(--transition-fast), color var(--transition-fast), transform var(--transition-fast);
+}
+
+.socialIconBtn:hover {
+  border-color: var(--accent-vibrant);
+  color: var(--accent-vibrant);
+  transform: translateY(-1px);
+}
+
 .haftechCredit {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 0.45rem;
+  font-size: 0.78rem;
+}
+
+.haftechLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #ffffff;
+  padding: 4px 8px;
+  border-radius: 5px;
+  transition: transform var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.haftechLink:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(255, 255, 255, 0.14);
 }
 
 .haftechLogo {
-  height: 1.25rem;
+  height: 15px;
   width: auto;
-  opacity: 0.85;
-  transition: opacity var(--transition-fast);
-}
-
-.haftechLogo:hover {
-  opacity: 1;
+  display: block;
+  object-fit: contain;
 }
 
 @media (max-width: 900px) {

@@ -1,31 +1,38 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
-import { deleteAdminSession, logAdminAction, validateAdminSession } from '@/lib/db';
+import { ADMIN_COOKIE_NAME } from '@/lib/auth';
+import { parseCookieValue } from '@/lib/adminAuth';
+import { revokeAdminSessionToken, recordAdminAudit, verifyLiveAdminSession } from '@/lib/enterpriseDb';
+import { verifyCsrfOrigin } from '@/lib/security';
+import { getClientIp } from '@/lib/rateLimit';
 
-export async function POST() {
-  try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get('deendrip_admin_token')?.value;
-
-    if (token) {
-      // Validate and log before deleting
-      const admin = validateAdminSession(token);
-      if (admin) {
-        logAdminAction(admin.id, admin.email, 'LOGOUT', 'session');
-      }
-      deleteAdminSession(token);
-    }
-
-    cookieStore.delete('deendrip_admin_token');
-    const response = NextResponse.json({ success: true });
-    response.cookies.delete('deendrip_admin_token');
-    return response;
-  } catch {
-    // Always clear the cookie even on error
-    const cookieStore = await cookies();
-    cookieStore.delete('deendrip_admin_token');
-    const response = NextResponse.json({ success: true });
-    response.cookies.delete('deendrip_admin_token');
-    return response;
+export async function POST(request: Request) {
+  if (!verifyCsrfOrigin(request)) {
+    return NextResponse.json({ error: 'Request blocked.' }, { status: 403 });
   }
+
+  const token = parseCookieValue(request.headers.get('cookie'), ADMIN_COOKIE_NAME);
+
+  if (token) {
+    const admin = await verifyLiveAdminSession(token);
+    await revokeAdminSessionToken(token);
+    if (admin) {
+      await recordAdminAudit({
+        adminId: admin.id,
+        adminEmail: admin.email,
+        actorRole: admin.role,
+        action: 'LOGOUT',
+        resourceType: 'auth',
+        ipAddress: getClientIp(request),
+      });
+    }
+  }
+
+  const response = NextResponse.json({ success: true });
+  response.cookies.set(ADMIN_COOKIE_NAME, '', {
+    httpOnly: true,
+    sameSite: 'strict',
+    path: '/',
+    maxAge: 0,
+  });
+  return response;
 }

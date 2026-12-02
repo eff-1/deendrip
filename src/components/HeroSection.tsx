@@ -39,7 +39,20 @@ const SCENES: SceneConfig[] = [
   },
 ];
 
-export default function HeroSection() {
+export interface HeroCmsOverrides {
+  headlinePrimary?: string;
+  headlineSecondary?: string;
+  mobileLine1?: string;
+  mobileLine2?: string;
+  subtitle?: string;
+  primaryCtaLabel?: string;
+  primaryCtaHref?: string;
+  secondaryCtaLabel?: string;
+  secondaryCtaHref?: string;
+  specsLine?: string;
+}
+
+export default function HeroSection({ cms }: { cms?: HeroCmsOverrides }) {
   const [activeBgIndex, setActiveBgIndex] = useState(0); // 0 = Arch Atrium, 1 = Arch Film Video
 
   // 2 minutes interval rotation across backgrounds with smooth auto-cycle
@@ -119,30 +132,30 @@ export default function HeroSection() {
               <div className={styles.mobileHeaderBlock}>
                 {/* Massive Condensed Headline */}
                 <h1 className={styles.heroTitleMobileRef}>
-                  <span>WEAR</span>
-                  <span>YOUR DEEN.</span>
+                  <span>{cms?.mobileLine1 || 'WEAR'}</span>
+                  <span>{cms?.mobileLine2 || 'YOUR DEEN.'}</span>
                 </h1>
 
                 {/* Editorial Subtitle */}
                 <p className={styles.heroSubtitleMobileRef}>
-                  A collision of faith, identity, and modern streetwear.
+                  {cms?.subtitle || 'A collision of faith, identity, and modern streetwear.'}
                 </p>
               </div>
 
               {/* Bottom Action Group with user's asymmetric streetwear button shape */}
               <div className={styles.heroActionsMobileRef}>
                 <Link
-                  href="/shop"
+                  href={cms?.primaryCtaHref || '/shop'}
                   className={styles.mobilePrimaryBtnRef}
                 >
-                  <span>SHOP THE COLLECTION</span>
+                  <span>{cms?.primaryCtaLabel || 'SHOP THE COLLECTION'}</span>
                   <span className={styles.mobileBtnArrow}>→</span>
                 </Link>
                 <Link
-                  href="/collections"
+                  href={cms?.secondaryCtaHref || '/collections'}
                   className={`${styles.mobileSecondaryBtnRef} ${isVideoScene ? styles.btnVideoSplashSecondary : ''}`}
                 >
-                  EXPLORE OUR STYLE
+                  {cms?.secondaryCtaLabel || 'EXPLORE OUR STYLE'}
                 </Link>
               </div>
             </div>
@@ -150,31 +163,31 @@ export default function HeroSection() {
             {/* ── DESKTOP: Two-line headline hierarchy (Eyebrow badge removed as requested) ── */}
             <div className={styles.heroTitleGroupDesktop}>
               <h1 className={styles.heroTitlePrimary}>
-                Made to Move.
+                {cms?.headlinePrimary || 'Made to Move.'}
               </h1>
               <div className={styles.heroTitleSecondary}>
-                Grounded in Faith.
+                {cms?.headlineSecondary || 'Grounded in Faith.'}
               </div>
             </div>
 
             {/* ── DESKTOP: Subtitle ── */}
             <p className={styles.heroSubtitleDesktop}>
-              Everyday streetwear with purpose. Premium essentials, relaxed fits, and quality you can feel.
+              {cms?.subtitle || 'Everyday streetwear with purpose. Premium essentials, relaxed fits, and quality you can feel.'}
             </p>
 
             {/* ── DESKTOP: CTAs (Styled with user's asymmetric streetwear cut + video color splash on explore border) ── */}
             <div className={styles.heroCtasDesktop}>
               <Link
-                href="/shop"
+                href={cms?.primaryCtaHref || '/shop'}
                 className={styles.asymPrimaryBtn}
               >
-                SHOP THE COLLECTION
+                {cms?.primaryCtaLabel || 'SHOP THE COLLECTION'}
               </Link>
               <Link
-                href="/collections"
+                href={cms?.secondaryCtaHref || '/collections'}
                 className={`${styles.asymSecondaryBtn} ${isVideoScene ? styles.btnVideoSplashSecondary : ''}`}
               >
-                EXPLORE OUR STYLE
+                {cms?.secondaryCtaLabel || 'EXPLORE OUR STYLE'}
               </Link>
             </div>
 
@@ -182,7 +195,7 @@ export default function HeroSection() {
             <div className={styles.quickSpecs}>
               <div className={styles.specItem}>
                 <span className={styles.specDot} />
-                <span>280–400 GSM Heavyweight · Free Lagos Delivery on Orders Above ₦120,000</span>
+                <span>{cms?.specsLine || '280–400 GSM Heavyweight · Free Lagos Delivery on Orders Above ₦120,000'}</span>
               </div>
             </div>
 

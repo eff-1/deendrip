@@ -1,80 +1,122 @@
-import { NextResponse } from 'next/server';
-import { getOrderByReferenceAsync, updateOrderPayment } from '@/lib/db';
-import { sendOrderConfirmationEmail, sendAdminOrderAlertEmail } from '@/lib/email';
+import { NextRequest, NextResponse } from 'next/server';
+import { getOrderByReferenceAsync } from '@/lib/db';
+import { authorizeOrderRequest, verifyAndReconcileOrderPayment } from '@/lib/payment';
 import { checkRateLimit, createRateLimitResponse } from '@/lib/rateLimit';
 import { sanitizeIdentifier, cleanPlainText } from '@/lib/sanitize';
+import {
+  verifyCsrfOrigin,
+  createCsrfForbiddenResponse,
+  safeServerError,
+} from '@/lib/security';
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
-    // 1. Rate Limiting: max 15 verification calls per 5 minutes per IP
-    const rateCheck = checkRateLimit(request, 'payment-verify', 15, 300);
+    if (!verifyCsrfOrigin(request)) {
+      return createCsrfForbiddenResponse();
+    }
+
+    const rateCheck = checkRateLimit(request, 'payment-verify', 25, 300);
     if (!rateCheck.allowed) {
-      return createRateLimitResponse(rateCheck, 'Too many payment verification attempts. Please wait.');
+      return createRateLimitResponse(
+        rateCheck,
+        'Too many payment verification requests. Please wait a moment.'
+      );
     }
 
     const body = await request.json().catch(() => null);
-    if (!body) {
-      return NextResponse.json({ error: 'Invalid request payload' }, { status: 400 });
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ error: 'Invalid verification payload.' }, { status: 400 });
     }
 
     const orderReference = sanitizeIdentifier(body.orderReference, 32);
-    const paymentReference = cleanPlainText(body.paymentReference, 100);
+    const paymentReference = body.paymentReference
+      ? cleanPlainText(String(body.paymentReference), 100)
+      : null;
 
     if (!orderReference) {
-      return NextResponse.json({ error: 'Order reference is required' }, { status: 400 });
+      return NextResponse.json({ error: 'Order reference is required.' }, { status: 400 });
     }
 
-    // Cloud-aware lookup
     const order = await getOrderByReferenceAsync(orderReference);
     if (!order) {
-      return NextResponse.json({ error: 'Order not found' }, { status: 404 });
+      return NextResponse.json({ error: 'Order not found.' }, { status: 404 });
     }
 
-    // Replay attack defense: if already paid, return status without re-crediting or re-sending
+    const accessCheck = authorizeOrderRequest(
+      request,
+      order,
+      body.accessToken ? String(body.accessToken) : null
+    );
+    if (!accessCheck.authorized) {
+      return NextResponse.json(
+        { error: accessCheck.reason || 'Unauthorized order access.' },
+        { status: 403 }
+      );
+    }
+
     if (order.paymentStatus === 'paid') {
-      return NextResponse.json({ success: true, order, alreadyPaid: true });
+      return NextResponse.json({
+        success: true,
+        status: 'paid',
+        alreadyPaid: true,
+        order,
+      });
     }
 
-    const paystackSecret = process.env.PAYSTACK_SECRET_KEY;
-    let paymentVerified = false;
+    const result = await verifyAndReconcileOrderPayment({
+      order,
+      paymentReference,
+      actor: 'verify_api',
+    });
 
-    // Cross-verify with Paystack live API if credentials and a real reference exist
-    if (paystackSecret && paymentReference && !paymentReference.startsWith('sim_')) {
-      try {
-        const res = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(paymentReference)}`, {
-          headers: {
-            Authorization: `Bearer ${paystackSecret}`,
-          },
-        });
-        const data = await res.json();
-        if (data.status && data.data?.status === 'success' && data.data?.amount === order.totalKobo) {
-          paymentVerified = true;
-        }
-      } catch (err) {
-        console.warn('Paystack API call error during verification:', err);
-      }
-    } else {
-      // Test / development simulation mode
-      paymentVerified = true;
+    if (result.status === 'paid') {
+      return NextResponse.json({
+        success: true,
+        status: 'paid',
+        newlyPaid: result.newlyPaid,
+        order: result.order,
+        message: result.message,
+      });
     }
 
-    if (paymentVerified) {
-      const finalPaymentRef = paymentReference || `sim_${Date.now()}`;
-      updateOrderPayment(orderReference, 'paid', finalPaymentRef);
-      const updatedOrder = await getOrderByReferenceAsync(orderReference);
-
-      if (updatedOrder) {
-        // Asynchronously dispatch transactional emails (customer receipt & store owner alert)
-        sendOrderConfirmationEmail(updatedOrder).catch(err => console.error('Confirmation email error:', err));
-        sendAdminOrderAlertEmail(updatedOrder).catch(err => console.error('Admin alert email error:', err));
-      }
-
-      return NextResponse.json({ success: true, order: updatedOrder });
-    } else {
-      return NextResponse.json({ error: 'Payment could not be verified by provider' }, { status: 400 });
+    if (result.status === 'processing' || result.status === 'pending' || result.status === 'abandoned') {
+      return NextResponse.json(
+        {
+          success: false,
+          status: result.status,
+          paymentStatus: result.order.paymentStatus,
+          paymentReference: result.paymentReference || null,
+          message: result.message,
+        },
+        { status: 202 }
+      );
     }
+
+    if (result.status === 'provider_unavailable' || result.status === 'unconfigured') {
+      return NextResponse.json(
+        {
+          success: false,
+          status: result.status,
+          error: result.message,
+        },
+        { status: 503 }
+      );
+    }
+
+    // 'failed' | 'amount_mismatch' | 'currency_mismatch' | 'invalid_reference'
+    return NextResponse.json(
+      {
+        success: false,
+        status: result.status,
+        error: result.message,
+      },
+      { status: 400 }
+    );
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Payment verification failed';
-    return NextResponse.json({ error: message }, { status: 500 });
+    return safeServerError(
+      'payment-verify',
+      error,
+      'Payment verification encountered a server error. Your order is safe — please check status again.'
+    );
   }
 }
