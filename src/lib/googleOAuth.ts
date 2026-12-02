@@ -49,12 +49,27 @@ export function getGoogleOAuthConfig(req: Request) {
   const forwardedHost = req.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
   const rawHost = forwardedHost || req.headers.get('host') || 'localhost:3000';
   const host = rawHost.startsWith('127.0.0.1:') ? rawHost.replace('127.0.0.1:', 'localhost:') : rawHost;
-  const protocol = forwardedProto || (host.includes('localhost') || host.startsWith('127.') ? 'http' : 'https');
+  const hostLower = host.toLowerCase();
+  const protocol =
+    forwardedProto || (hostLower.includes('localhost') || hostLower.startsWith('127.') ? 'http' : 'https');
 
-  // Prefer dynamic request origin in dev/preview if envSiteUrl points to localhost while accessed remotely
+  // Always match the exact live request origin on deendrip.shop / www.deendrip.shop / localhost
+  // so OAuth state cookies and redirect_uri never mismatch across www vs non-www subdomains.
   const requestOrigin = `${protocol}://${host}`;
-  const siteUrl = (envSiteUrl && !envSiteUrl.includes('localhost')) ? envSiteUrl.replace(/\/$/, '') : requestOrigin;
-  const redirectUri = `${siteUrl}/api/auth/callback/google`;
+  const isKnownLiveOrLocalHost =
+    hostLower === 'deendrip.shop' ||
+    hostLower === 'www.deendrip.shop' ||
+    hostLower.includes('localhost') ||
+    hostLower.endsWith('.vercel.app');
+
+  const siteUrl = isKnownLiveOrLocalHost
+    ? requestOrigin
+    : envSiteUrl && !envSiteUrl.includes('localhost')
+    ? envSiteUrl.replace(/\/$/, '')
+    : requestOrigin;
+
+  const explicitRedirectUri = (process.env.GOOGLE_REDIRECT_URI || '').trim();
+  const redirectUri = explicitRedirectUri || `${siteUrl}/api/auth/callback/google`;
 
   return {
     clientId,

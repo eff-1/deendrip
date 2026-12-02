@@ -14,33 +14,65 @@ const geistMono = Geist_Mono({
 });
 
 const SITE_URL = 'https://deendrip.shop';
+const GOOGLE_VERIFICATION =
+  process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION || process.env.GOOGLE_SITE_VERIFICATION;
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
+  applicationName: 'Deen Drip',
   title: {
-    default: 'Deen Drip | Faith-Driven Streetwear & Apparel',
-    template: '%s | Deen Drip',
+    default: 'Deen Drip — Official Store | Faith-Driven Streetwear & Apparel Nigeria',
+    template: '%s | Deen Drip Official',
   },
   description:
-    'Contemporary Muslim-inspired streetwear intertwining faith, cultural identity, and premium heavyweight construction. Designed in Nigeria for the worldwide movement.',
+    'Shop the official Deen Drip online store (deendrip.shop). Contemporary faith-driven Muslim streetwear, 280GSM heavyweight graphic tees, jerseys, cargo pants, and truckers designed in Lagos, Nigeria with nationwide delivery.',
   keywords: [
     'Deen Drip',
-    'streetwear',
+    'DeenDrip',
+    'deendrip.shop',
+    'Deen Drip official store',
+    'Deen Drip clothing',
+    'Deen Drip Nigeria',
+    'Deen Drip Lagos',
     'Muslim streetwear',
-    'faith fashion',
-    'Lagos fashion',
-    'heavyweight tee',
-    'caps',
-    'Islamic streetwear',
-    'Nigerian streetwear',
+    'Islamic streetwear Nigeria',
+    'faith-driven streetwear',
+    'modest streetwear',
+    'Nigerian streetwear brand',
+    'heavyweight graphic tees Lagos',
+    'Deen Drip caps',
+    'Deen Drip cargo pants',
   ],
+  authors: [{ name: 'Deen Drip', url: SITE_URL }],
+  creator: 'Deen Drip',
+  publisher: 'Deen Drip',
+  category: 'fashion',
   alternates: {
     canonical: SITE_URL,
   },
+  icons: {
+    icon: [
+      { url: '/favicon.ico?v=20261202', sizes: '48x48', type: 'image/x-icon' },
+      { url: '/icon-48.png?v=20261202', sizes: '48x48', type: 'image/png' },
+      { url: '/icon-96.png?v=20261202', sizes: '96x96', type: 'image/png' },
+      { url: '/icon-192.png?v=20261202', sizes: '192x192', type: 'image/png' },
+      { url: '/icon-512.png?v=20261202', sizes: '512x512', type: 'image/png' },
+    ],
+    shortcut: [{ url: '/favicon.ico?v=20261202' }],
+    apple: [{ url: '/apple-touch-icon.png?v=20261202', sizes: '180x180', type: 'image/png' }],
+  },
+  manifest: '/manifest.webmanifest',
+  ...(GOOGLE_VERIFICATION
+    ? {
+        verification: {
+          google: GOOGLE_VERIFICATION,
+        },
+      }
+    : {}),
   openGraph: {
-    title: 'Deen Drip | Faith-Driven Streetwear',
+    title: 'Deen Drip — Official Store | Faith-Driven Streetwear Nigeria',
     description:
-      'Contemporary apparel grounded in identity, faith, and heavyweight street craft. Ships across Nigeria & worldwide.',
+      'Official online flagship of Deen Drip (deendrip.shop). Premium Muslim-inspired streetwear, heavyweight tees, jerseys, and cargo essentials crafted in Nigeria.',
     url: SITE_URL,
     siteName: 'Deen Drip',
     locale: 'en_NG',
@@ -48,9 +80,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Deen Drip | Faith-Driven Streetwear',
+    title: 'Deen Drip — Official Store | Faith-Driven Streetwear',
     description:
-      'Contemporary apparel grounded in identity, faith, and heavyweight street craft.',
+      'Official online flagship of Deen Drip (deendrip.shop). Heavyweight faith-driven streetwear designed in Lagos, Nigeria.',
   },
 };
 
@@ -59,27 +91,81 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const organizationJsonLd = {
+  const brandKnowledgeGraphJsonLd = {
     '@context': 'https://schema.org',
-    '@type': 'Organization',
-    name: 'Deen Drip',
-    url: SITE_URL,
-    logo: `${SITE_URL}/icon.png`,
-    sameAs: [
-      'https://www.instagram.com/deendripclothing',
-      'https://www.tiktok.com/@deendrip_clothing',
+    '@graph': [
+      {
+        '@type': ['OnlineStore', 'ClothingStore', 'Brand'],
+        '@id': `${SITE_URL}/#organization`,
+        name: 'Deen Drip',
+        alternateName: [
+          'DeenDrip',
+          'Deen Drip Clothing',
+          'Deen Drip Official',
+          'Deen Drip Nigeria',
+          'deendrip.shop',
+        ],
+        url: SITE_URL,
+        logo: {
+          '@type': 'ImageObject',
+          url: `${SITE_URL}/icon-512.png`,
+          width: 512,
+          height: 512,
+        },
+        image: `${SITE_URL}/opengraph-image.png`,
+        description:
+          'Official online flagship of Deen Drip. Contemporary Muslim-inspired faith streetwear, heavyweight tees, baseball jerseys, denim cargo pants, and custom caps designed in Lagos, Nigeria.',
+        email: 'orders@deendrip.shop',
+        currenciesAccepted: 'NGN',
+        paymentAccepted: 'Card, Bank Transfer, USSD, Paystack',
+        priceRange: '₦₦',
+        address: {
+          '@type': 'PostalAddress',
+          addressLocality: 'Lagos',
+          addressRegion: 'Lagos State',
+          addressCountry: 'NG',
+        },
+        areaServed: [
+          { '@type': 'Country', name: 'Nigeria' },
+          { '@type': 'Place', name: 'Worldwide' },
+        ],
+        sameAs: [
+          'https://www.instagram.com/deendripclothing',
+          'https://www.tiktok.com/@deendrip_clothing',
+        ],
+        contactPoint: {
+          '@type': 'ContactPoint',
+          email: 'orders@deendrip.shop',
+          contactType: 'customer service',
+          areaServed: 'NG',
+          availableLanguage: ['en'],
+        },
+      },
+      {
+        '@type': 'WebSite',
+        '@id': `${SITE_URL}/#website`,
+        url: SITE_URL,
+        name: 'Deen Drip',
+        alternateName: ['DeenDrip', 'Deen Drip Official Store', 'deendrip.shop'],
+        publisher: {
+          '@id': `${SITE_URL}/#organization`,
+        },
+        inLanguage: 'en-NG',
+        potentialAction: {
+          '@type': 'SearchAction',
+          target: {
+            '@type': 'EntryPoint',
+            urlTemplate: `${SITE_URL}/shop?q={search_term_string}`,
+          },
+          'query-input': 'required name=search_term_string',
+        },
+      },
     ],
-    contactPoint: {
-      '@type': 'ContactPoint',
-      email: 'orders@deendrip.shop',
-      contactType: 'customer service',
-      areaServed: 'NG',
-    },
   };
 
   return (
     <html
-      lang="en"
+      lang="en-NG"
       data-theme="light"
       data-scroll-behavior="smooth"
       suppressHydrationWarning
@@ -88,7 +174,7 @@ export default function RootLayout({
       <head>
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(brandKnowledgeGraphJsonLd) }}
         />
         <script
           dangerouslySetInnerHTML={{

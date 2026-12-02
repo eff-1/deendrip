@@ -2,12 +2,20 @@ import React from 'react';
 import Link from 'next/link';
 
 export const metadata = {
-  title: 'Frequently Asked Questions | Deen Drip',
-  description: 'Answers to common questions regarding Deen Drip sizing, fabrics, payments, delivery, and pre-orders.',
+  title: 'Frequently Asked Questions — Official Store',
+  description:
+    'Official Deen Drip (deendrip.shop) FAQ covering heavyweight 280GSM sizing, Lagos & nationwide Nigeria shipping, stockpiling, and payments.',
+  alternates: {
+    canonical: 'https://deendrip.shop/faq',
+  },
 };
 
 export default function FaqPage() {
   const faqs = [
+    {
+      q: 'What is the official Deen Drip website?',
+      a: 'https://deendrip.shop is the sole official online store of Deen Drip. All authentic Deen Drip drops, orders, and nationwide Nigeria & international dispatches are fulfilled directly from our Lagos studio through deendrip.shop.',
+    },
     {
       q: 'How does Deen Drip clothing fit?',
       a: 'All our tops and tees feature a relaxed, boxy drop-shoulder streetwear fit. They are cut generously across the chest and shoulders for a relaxed drape that respects modesty. If you prefer a more tailored or fitted look, we recommend ordering one size down from your usual size.',
@@ -22,7 +30,7 @@ export default function FaqPage() {
     },
     {
       q: 'How long will delivery take?',
-      a: 'Lagos orders typically arrive within 1–2 business days. Nationwide interstate orders take 3–5 business days. You will receive active SMS and WhatsApp tracking updates when your parcel is on the move.',
+      a: 'Delivery within Lagos takes 24–72 hours depending on when your order is placed (orders placed Friday–Sunday are delivered on Tuesday). Nationwide interstate delivery across Nigeria takes 2–5 working days after courier pickup. We also offer free stockpiling for up to 2 months and Pan-Atlantic University Safe Locker delivery.',
     },
     {
       q: 'Do you offer free delivery?',
@@ -30,7 +38,7 @@ export default function FaqPage() {
     },
     {
       q: 'What should I do if an item is sold out?',
-      a: 'Our limited-run drops frequently sell out due to capped batch production. You can follow our official Instagram channel and sign up for restock notifications on the product detail page.',
+      a: 'Our limited-run drops frequently sell out due to capped batch production. Follow @deendripclothing on Instagram and @deendrip_clothing on TikTok for restock announcements.',
     },
     {
       q: 'Can I cancel or modify my order after placing it?',
@@ -38,8 +46,25 @@ export default function FaqPage() {
     },
   ];
 
+  const faqJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map((item) => ({
+      '@type': 'Question',
+      name: item.q,
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: item.a,
+      },
+    })),
+  };
+
   return (
     <div style={{ minHeight: '80vh', backgroundColor: 'var(--bg-primary)', padding: 'var(--space-12) 0 var(--space-20) 0' }}>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
+      />
       <div className="container" style={{ maxWidth: '800px' }}>
         <span className="section-tag">[ HELP CENTER ]</span>
         <h1 style={{ fontSize: 'clamp(2rem, 4vw, 3rem)', fontWeight: 900, textTransform: 'uppercase', marginBottom: 'var(--space-4)' }}>

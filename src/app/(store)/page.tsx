@@ -29,8 +29,26 @@ export default async function HomePage() {
     ...allDropProducts.filter(p => !stageProducts.some(sp => sp.id === p.id))
   ];
 
+  const homeCatalogJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    name: 'Deen Drip Official Featured Streetwear Collection',
+    url: 'https://deendrip.shop',
+    numberOfItems: Math.min(featuredProducts.length, 12),
+    itemListElement: featuredProducts.slice(0, 12).map((p, idx) => ({
+      '@type': 'ListItem',
+      position: idx + 1,
+      url: `https://deendrip.shop/products/${p.slug}`,
+      name: p.name,
+    })),
+  };
+
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(homeCatalogJsonLd) }}
+      />
       {/* AW-26 Architectural & Rotating Model Hero */}
       <HeroSection
         cms={{
