@@ -190,28 +190,28 @@
   color: #94a3b8;
 }
 
-/* Categories Grid */
+/* Categories Grid — Compact Multi-Column Layout */
 .categorySection {
-  padding: var(--space-20) 0;
+  padding: var(--space-14) 0;
   background-color: var(--bg-secondary);
 }
 
 .categoryGrid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: var(--space-6);
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--space-4);
 }
 
 .categoryCard {
   position: relative;
-  aspect-ratio: 3 / 4;
+  aspect-ratio: 4 / 5;
   overflow: hidden;
   border-radius: var(--radius-xs);
   border: 1px solid var(--border-light);
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  padding: var(--space-6);
+  padding: var(--space-4);
   background-color: var(--bg-dark);
   transition: transform var(--transition-fast), border-color var(--transition-fast);
 }
@@ -250,16 +250,17 @@
 
 .catNumber {
   font-family: var(--font-family-mono);
-  font-size: 0.75rem;
+  font-size: 0.68rem;
   font-weight: 700;
   color: var(--accent-vibrant);
-  margin-bottom: 0.25rem;
+  margin-bottom: 0.18rem;
   display: block;
 }
 
 .catName {
-  font-size: 1.25rem;
+  font-size: 0.95rem;
   font-weight: 800;
+  line-height: 1.15;
   text-transform: uppercase;
   color: #ffffff;
 }
@@ -334,8 +335,24 @@
   .splitGrid {
     grid-template-columns: 1fr;
   }
+  .categorySection {
+    padding: var(--space-10) 0;
+  }
   .categoryGrid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .categoryCard {
+    aspect-ratio: 4 / 5;
+    padding: 9px;
+  }
+  .catNumber {
+    font-size: 0.58rem;
+    margin-bottom: 2px;
+  }
+  .catName {
+    font-size: clamp(0.66rem, 2.5vw, 0.82rem);
+    line-height: 1.12;
   }
 
   /* Assurance Bar — Symmetrically Centered 3 Columns on Mobile */

@@ -5,6 +5,7 @@ import {
   getOrderByReferenceAsync,
   cancelUnpaidOrderAndRestoreStock,
   flushTursoMirrorWrites,
+  syncCatalogFromTursoAsync,
 } from '@/lib/db';
 import { getStoreSettingsAsync, getPromotionsAsync } from '@/lib/enterpriseDb';
 import {
@@ -38,8 +39,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Keep local promo cache synced with Turso before authoritative sync checkout validation
-    await getPromotionsAsync(false).catch(() => {});
+    // Keep local promo cache & Turso catalog synced before authoritative sync checkout validation
+    await Promise.all([
+      getPromotionsAsync(false).catch(() => {}),
+      syncCatalogFromTursoAsync().catch(() => {}),
+    ]);
 
     // Rate Limiting: max 12 order creations per 10 minutes per IP
     const rateCheck = checkRateLimit(request, 'checkout-order', 12, 600);

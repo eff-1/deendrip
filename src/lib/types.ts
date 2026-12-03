@@ -1,4 +1,28 @@
-export type Category = 'tees' | 'caps' | 'hoodies-polos' | 'trousers' | 'tracksuits' | 'shirts';
+export type Category =
+  | 'tees'
+  | 'jalabs-gowns'
+  | 'hoodies-sweaters'
+  | 'trousers'
+  | 'caps'
+  | 'shirts'
+  | 'tracksuits'
+  | 'hoodies-polos'
+  | (string & {});
+
+export type ProductOrderType = 'ready_stock' | 'custom_made' | 'preorder';
+
+export interface StoreCategory {
+  slug: string;
+  name: string;
+  shortLabel: string;
+  tag: string;
+  title: string;
+  description: string;
+  imageUrl: string;
+  sortOrder: number;
+  isActive: boolean;
+  showOnHome: boolean;
+}
 
 export interface ProductImage {
   id: string;
@@ -31,12 +55,20 @@ export interface Product {
   isPublished: boolean;
   isFeatured: boolean;
   isNewDrop: boolean;
+  orderType?: ProductOrderType;
+  productionLeadTime?: string;
+  customOrderNote?: string;
+  allowCustomNote?: boolean;
   details?: {
     material?: string;
     fit?: string;
     weight?: string;
     care?: string[];
     features?: string[];
+    orderType?: ProductOrderType;
+    productionLeadTime?: string;
+    customOrderNote?: string;
+    allowCustomNote?: boolean;
   };
   images: ProductImage[];
   variants: ProductVariant[];
@@ -55,6 +87,9 @@ export interface CartItem {
   imageUrl: string;
   maxStock: number;
   slug?: string;
+  orderType?: ProductOrderType;
+  productionLeadTime?: string;
+  customNote?: string;
 }
 
 export type PaymentStatus =

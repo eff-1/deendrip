@@ -24,8 +24,12 @@ import {
   Eye,
   Archive,
   Trash2,
+  Tags,
+  X,
+  Upload,
 } from 'lucide-react';
-import type { Order } from '@/lib/types';
+import { compressAndSanitizeImage } from '@/lib/imageOptimizer';
+import type { Order, StoreCategory } from '@/lib/types';
 import {
   fmtNaira,
   fmtDateTime,
@@ -728,17 +732,21 @@ export function OrdersManagementView({
    ============================================================================ */
 export function ProductsCatalogView({
   products,
+  categories,
   canManage,
   onCreateNew,
   onEdit,
   onRefresh,
+  onCategoriesChanged,
   onToast,
 }: {
   products: EnterpriseProduct[];
+  categories: StoreCategory[];
   canManage: boolean;
   onCreateNew: () => void;
   onEdit: (p: EnterpriseProduct) => void;
   onRefresh: () => Promise<void>;
+  onCategoriesChanged?: (cats: StoreCategory[]) => void;
   onToast: (m: string, err?: boolean) => void;
 }) {
   const [search, setSearch] = useState('');
@@ -746,6 +754,13 @@ export function ProductsCatalogView({
   const [flippedThumbs, setFlippedThumbs] = useState<Record<string, boolean>>({});
   const [actionTarget, setActionTarget] = useState<EnterpriseProduct | null>(null);
   const [busyAction, setBusyAction] = useState(false);
+  const [catManagerOpen, setCatManagerOpen] = useState(false);
+
+  const getCategoryLabel = (slug: string) => {
+    const match = categories.find((c) => c.slug === slug);
+    if (match) return match.name;
+    return slug.replace(/-/g, ' ');
+  };
 
   const filtered = products.filter((p) => {
     const st = p.status || (p.isPublished ? 'active' : 'draft');
@@ -849,10 +864,16 @@ export function ProductsCatalogView({
           ))}
         </div>
         {canManage && (
-          <button type="button" onClick={onCreateNew} className={`${styles.btn} ${styles.btnPrimary}`}>
-            <Plus size={15} />
-            <span>Add Product</span>
-          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" onClick={() => setCatManagerOpen(true)} className={`${styles.btn} ${styles.btnSecondary}`}>
+              <Tags size={15} />
+              <span>Categories ({categories.length})</span>
+            </button>
+            <button type="button" onClick={onCreateNew} className={`${styles.btn} ${styles.btnPrimary}`}>
+              <Plus size={15} />
+              <span>Add Product</span>
+            </button>
+          </div>
         )}
       </div>
 
@@ -914,7 +935,17 @@ export function ProductsCatalogView({
                         </div>
                       </div>
                     </td>
-                    <td style={{ textTransform: 'capitalize' }}>{p.category.replace(/-/g, ' ')}</td>
+                    <td style={{ textTransform: 'capitalize' }}>
+                      <div>{getCategoryLabel(p.category)}</div>
+                      {(p.orderType === 'custom_made' || p.orderType === 'preorder') && (
+                        <span
+                          className={`${styles.badge} ${p.orderType === 'custom_made' ? styles.badgeWarn : styles.badgeNeutral}`}
+                          style={{ marginTop: 4, display: 'inline-block' }}
+                        >
+                          {p.orderType === 'custom_made' ? 'Custom Made' : 'Pre-Order'}
+                        </span>
+                      )}
+                    </td>
                     <td>
                       <strong>{fmtNaira(p.priceKobo)}</strong>
                       {p.salePriceKobo && p.salePriceKobo < p.priceKobo && (
@@ -922,9 +953,15 @@ export function ProductsCatalogView({
                       )}
                     </td>
                     <td>
-                      <span className={`${styles.badge} ${stock === 0 ? styles.badgeDanger : stock <= 5 ? styles.badgeWarn : styles.badgeSuccess}`}>
-                        {stock} units
-                      </span>
+                      {p.orderType === 'custom_made' || p.orderType === 'preorder' ? (
+                        <span className={`${styles.badge} ${styles.badgeNeutral}`}>
+                          {p.orderType === 'custom_made' ? 'Made to Order' : 'Pre-Order'}
+                        </span>
+                      ) : (
+                        <span className={`${styles.badge} ${stock === 0 ? styles.badgeDanger : stock <= 5 ? styles.badgeWarn : styles.badgeSuccess}`}>
+                          {stock} units
+                        </span>
+                      )}
                     </td>
                     <td>
                       <span className={`${styles.badge} ${statusLabel === 'active' ? styles.badgeSuccess : statusLabel === 'archived' ? styles.badgeWarn : styles.badgeNeutral}`}>
@@ -996,12 +1033,18 @@ export function ProductsCatalogView({
                       <strong style={{ fontSize: '0.88rem', whiteSpace: 'nowrap' }}>{fmtNaira(p.priceKobo)}</strong>
                     </div>
                     <div style={{ fontSize: '0.74rem', color: 'var(--ad-text-muted)', marginTop: 2, textTransform: 'capitalize' }}>
-                      {p.category.replace(/-/g, ' ')} · {p.variants.length} variants
+                      {getCategoryLabel(p.category)} · {p.variants.length} variants
                     </div>
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
-                      <span className={`${styles.badge} ${stock === 0 ? styles.badgeDanger : stock <= 5 ? styles.badgeWarn : styles.badgeSuccess}`}>
-                        {stock} in stock
-                      </span>
+                      {p.orderType === 'custom_made' || p.orderType === 'preorder' ? (
+                        <span className={`${styles.badge} ${styles.badgeWarn}`}>
+                          {p.orderType === 'custom_made' ? 'Custom Made' : 'Pre-Order'}
+                        </span>
+                      ) : (
+                        <span className={`${styles.badge} ${stock === 0 ? styles.badgeDanger : stock <= 5 ? styles.badgeWarn : styles.badgeSuccess}`}>
+                          {stock} in stock
+                        </span>
+                      )}
                       <span className={`${styles.badge} ${statusLabel === 'active' ? styles.badgeSuccess : statusLabel === 'archived' ? styles.badgeWarn : styles.badgeNeutral}`}>
                         {statusLabel === 'active' ? 'Live' : statusLabel === 'archived' ? 'Archived' : 'Draft'}
                       </span>
@@ -1117,6 +1160,312 @@ export function ProductsCatalogView({
           </div>
         </div>
       )}
+
+      {catManagerOpen && (
+        <CategoryManagerModal
+          categories={categories}
+          onClose={() => setCatManagerOpen(false)}
+          onChanged={async (nextCats) => {
+            onCategoriesChanged?.(nextCats);
+            await onRefresh();
+          }}
+          onToast={onToast}
+        />
+      )}
+    </div>
+  );
+}
+
+function CategoryManagerModal({
+  categories,
+  onClose,
+  onChanged,
+  onToast,
+}: {
+  categories: StoreCategory[];
+  onClose: () => void;
+  onChanged: (cats: StoreCategory[]) => Promise<void>;
+  onToast: (m: string, err?: boolean) => void;
+}) {
+  const [editingSlug, setEditingSlug] = useState<string>('');
+  const [name, setName] = useState('');
+  const [shortLabel, setShortLabel] = useState('');
+  const [tag, setTag] = useState('');
+  const [description, setDescription] = useState('');
+  const [imageUrl, setImageUrl] = useState('/assets/products/deendrip-vt-shirt-black.jpeg');
+  const [sortOrder, setSortOrder] = useState(categories.length + 1);
+  const [showOnHome, setShowOnHome] = useState(true);
+  const [isActive, setIsActive] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [uploadingImg, setUploadingImg] = useState(false);
+  const [reassignSlug, setReassignSlug] = useState(categories[0]?.slug || 'tees');
+
+  const resetForm = () => {
+    setEditingSlug('');
+    setName('');
+    setShortLabel('');
+    setTag('');
+    setDescription('');
+    setImageUrl('/assets/products/deendrip-vt-shirt-black.jpeg');
+    setSortOrder(categories.length + 1);
+    setShowOnHome(true);
+    setIsActive(true);
+  };
+
+  const loadForEdit = (c: StoreCategory) => {
+    setEditingSlug(c.slug);
+    setName(c.name);
+    setShortLabel(c.shortLabel || c.name);
+    setTag(c.tag || '');
+    setDescription(c.description || '');
+    setImageUrl(c.imageUrl || '/assets/products/deendrip-vt-shirt-black.jpeg');
+    setSortOrder(c.sortOrder || 1);
+    setShowOnHome(Boolean(c.showOnHome));
+    setIsActive(Boolean(c.isActive));
+  };
+
+  const handleUploadImage = async (file: File | undefined) => {
+    if (!file) return;
+    setUploadingImg(true);
+    try {
+      const optimized = await compressAndSanitizeImage(file, { maxDimension: 960, quality: 0.84 });
+      const res = await fetch('/api/admin/media', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          dataUrl: optimized.dataUrl,
+          filename: file.name,
+          altText: `${name || 'Category'} cover`,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.asset?.url) throw new Error(data.error || 'Image upload failed');
+      setImageUrl(data.asset.url);
+      onToast('Category image uploaded.');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Upload failed', true);
+    } finally {
+      setUploadingImg(false);
+    }
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) {
+      onToast('Category name is required.', true);
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await fetch('/api/admin/categories', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          slug: editingSlug || undefined,
+          name: name.trim(),
+          shortLabel: shortLabel.trim() || name.trim(),
+          tag: tag.trim(),
+          title: name.trim(),
+          description: description.trim(),
+          imageUrl: imageUrl.trim(),
+          sortOrder: Number(sortOrder) || 1,
+          showOnHome,
+          isActive,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to save category');
+      await onChanged(data.categories || []);
+      onToast(editingSlug ? `Updated "${name.trim()}"` : `Created "${name.trim()}"`);
+      resetForm();
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Failed to save category', true);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (slugToDelete: string) => {
+    if (categories.length <= 1) {
+      onToast('At least one category must remain.', true);
+      return;
+    }
+    const targetReassign = reassignSlug === slugToDelete
+      ? categories.find((c) => c.slug !== slugToDelete)?.slug
+      : reassignSlug;
+    setSaving(true);
+    try {
+      const res = await fetch('/api/admin/categories', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ slug: slugToDelete, reassignToSlug: targetReassign }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to delete category');
+      await onChanged(data.categories || []);
+      if (editingSlug === slugToDelete) resetForm();
+      onToast(`Deleted category "${slugToDelete}".`);
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Delete failed', true);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        background: 'rgba(10, 10, 12, 0.58)',
+        zIndex: 95,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 16,
+      }}
+      onClick={onClose}
+    >
+      <div
+        className={styles.card}
+        style={{
+          width: '100%',
+          maxWidth: 780,
+          maxHeight: '88vh',
+          overflowY: 'auto',
+          padding: 20,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 16,
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+          <div>
+            <h3 className={styles.cardTitle} style={{ fontSize: '1.05rem', margin: 0 }}>
+              Storefront Categories Manager
+            </h3>
+            <p style={{ margin: '4px 0 0', fontSize: '0.78rem', color: 'var(--ad-text-muted)' }}>
+              Add, rename, reorder, or upload cover imagery for homepage &amp; shop categories.
+            </p>
+          </div>
+          <button type="button" onClick={onClose} className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSm}`}>
+            <X size={14} /> Close
+          </button>
+        </div>
+
+        <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 14, border: '1px solid var(--ad-border)', borderRadius: 10 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <strong style={{ fontSize: '0.86rem' }}>
+              {editingSlug ? `Editing "${editingSlug}"` : 'Add New Category'}
+            </strong>
+            {editingSlug && (
+              <button type="button" onClick={resetForm} className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSm}`}>
+                + Switch to Create New
+              </button>
+            )}
+          </div>
+          <div className={styles.splitGrid2}>
+            <div>
+              <label className={styles.fieldLabel}>Display Name *</label>
+              <input className={styles.input} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Jalabs & Gowns" required />
+            </div>
+            <div>
+              <label className={styles.fieldLabel}>Compact Chip Label</label>
+              <input className={styles.input} value={shortLabel} onChange={(e) => setShortLabel(e.target.value)} placeholder="e.g. Jalabs" />
+            </div>
+          </div>
+          <div className={styles.splitGrid2}>
+            <div>
+              <label className={styles.fieldLabel}>Cover Image URL</label>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input className={styles.input} value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} placeholder="/assets/products/..." />
+                <label className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSm}`} style={{ cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                  <Upload size={13} /> {uploadingImg ? '...' : 'Upload'}
+                  <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => handleUploadImage(e.target.files?.[0])} />
+                </label>
+              </div>
+            </div>
+            <div>
+              <label className={styles.fieldLabel}>Sort Order</label>
+              <input className={styles.input} type="number" min="1" value={sortOrder} onChange={(e) => setSortOrder(Number(e.target.value || 1))} />
+            </div>
+          </div>
+          <div>
+            <label className={styles.fieldLabel}>Short Collection Description</label>
+            <input className={styles.input} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Tailored two-piece kaftans, embroidered jalabs, and custom studio gowns." />
+          </div>
+          <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.82rem', cursor: 'pointer' }}>
+                <input type="checkbox" checked={showOnHome} onChange={(e) => setShowOnHome(e.target.checked)} />
+                Show on Homepage Grid
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.82rem', cursor: 'pointer' }}>
+                <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
+                Active in Shop Filter
+              </label>
+            </div>
+            <button type="submit" disabled={saving} className={`${styles.btn} ${styles.btnPrimary} ${styles.btnSm}`}>
+              {saving ? 'Saving...' : editingSlug ? 'Save Changes' : 'Create Category'}
+            </button>
+          </div>
+        </form>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <strong style={{ fontSize: '0.84rem' }}>Existing Categories ({categories.length})</strong>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.76rem', color: 'var(--ad-text-muted)' }}>
+              <span>Reassign deleted items to:</span>
+              <select className={styles.select} style={{ width: 'auto', padding: '4px 8px', fontSize: '0.76rem' }} value={reassignSlug} onChange={(e) => setReassignSlug(e.target.value)}>
+                {categories.map((c) => (
+                  <option key={c.slug} value={c.slug}>{c.name}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 10 }}>
+            {categories.map((c) => (
+              <div
+                key={c.slug}
+                style={{
+                  border: '1px solid var(--ad-border)',
+                  borderRadius: 10,
+                  padding: 10,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                }}
+              >
+                <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                  <img
+                    src={c.imageUrl || '/assets/products/deendrip-vt-shirt-black.jpeg'}
+                    alt={c.name}
+                    style={{ width: 42, height: 42, borderRadius: 6, objectFit: 'cover', flexShrink: 0 }}
+                  />
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div style={{ fontWeight: 700, fontSize: '0.84rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {c.name}
+                    </div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--ad-text-muted)' }}>
+                      #{c.sortOrder} · /{c.slug} {!c.showOnHome ? '· Hidden Home' : ''}
+                    </div>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button type="button" onClick={() => loadForEdit(c)} className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSm}`} style={{ flex: 1 }}>
+                    <Edit3 size={12} /> Edit
+                  </button>
+                  <button type="button" disabled={saving || categories.length <= 1} onClick={() => handleDelete(c.slug)} className={`${styles.btn} ${styles.btnDanger} ${styles.btnSm}`}>
+                    <Trash2 size={12} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

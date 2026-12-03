@@ -2,7 +2,8 @@
 
 import React from 'react';
 import Link from 'next/link';
-import type { Category } from '@/lib/types';
+import type { Category, StoreCategory } from '@/lib/types';
+import { DEFAULT_STORE_CATEGORIES } from '@/lib/categoryDefaults';
 import CustomSortDropdown from '@/components/CustomSortDropdown';
 import styles from './ShopHeaderFilter.module.css';
 
@@ -15,56 +16,14 @@ interface CategoryMeta {
   description: string;
 }
 
-const CATEGORIES_DATA: CategoryMeta[] = [
-  {
-    value: 'all',
-    label: 'All Pieces',
-    shortLabel: 'All',
-    tag: '[ CATALOGUE / AW-26 ]',
-    title: 'Shop Deen Drip',
-    description: 'Faith, culture & contemporary streetwear engineered for daily modest expression.',
-  },
-  {
-    value: 'caps',
-    label: 'Caps & Headwear',
-    shortLabel: 'Caps',
-    tag: '[ HEADWEAR / SIGNATURE ]',
-    title: 'Caps & Foam Truckers',
-    description: 'Structured high-crown foam truckers, 3D puff embroidery, and honeycomb baseball caps.',
-  },
-  {
-    value: 'tees',
-    label: 'Tees & Tops',
-    shortLabel: 'Tees',
-    tag: '[ HEAVYWEIGHT / 280 GSM ]',
-    title: 'Heavyweight Tees & Tops',
-    description: 'Structured 280 GSM combed cotton tees, Palestine Kuffi editions, and contrast split-hem layers.',
-  },
-  {
-    value: 'trousers',
-    label: 'Cargos & Denim',
-    shortLabel: 'Cargos',
-    tag: '[ TACTICAL / DENIM ]',
-    title: 'Cargo Pants & Denim',
-    description: 'Multi-pocket tactical denim cargos with relaxed wide-leg drape and signature thigh embroidery.',
-  },
-  {
-    value: 'hoodies-polos',
-    label: 'Hoodie Jalabs & Polos',
-    shortLabel: 'Jalabs',
-    tag: '[ MODEST / LUXURY FLEECE ]',
-    title: 'Hoodie Jalabs & Polos',
-    description: 'Modern streetwear hooded jalabs with deep side slits, pouch pockets, and heavyweight luxury fleece.',
-  },
-  {
-    value: 'shirts',
-    label: 'Heritage Shirts',
-    shortLabel: 'Shirts',
-    tag: '[ HERITAGE / RESORT ]',
-    title: 'Palestine Heritage Shirts',
-    description: 'Statement button-down shirts featuring intricate traditional Palestine Kuffiyeh motifs.',
-  }
-];
+const ALL_CATEGORY_META: CategoryMeta = {
+  value: 'all',
+  label: 'All Pieces',
+  shortLabel: 'All',
+  tag: '[ CATALOGUE / AW-26 ]',
+  title: 'Shop Deen Drip',
+  description: 'Faith, culture & contemporary streetwear engineered for daily modest expression.',
+};
 
 function CategoryIcon({ category }: { category: Category | 'all' }) {
   switch (category) {
@@ -101,6 +60,14 @@ function CategoryIcon({ category }: { category: Category | 'all' }) {
           <line x1="15" y1="12" x2="17" y2="12" />
         </svg>
       );
+    case 'jalabs-gowns':
+      return (
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M8 3h8l4 5-3 2v11H7V10L4 8l4-5z" />
+          <line x1="12" y1="3" x2="12" y2="10" />
+        </svg>
+      );
+    case 'hoodies-sweaters':
     case 'hoodies-polos':
       return (
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -115,6 +82,14 @@ function CategoryIcon({ category }: { category: Category | 'all' }) {
           <path d="m9 2 3 5 3-5" />
         </svg>
       );
+    default:
+      return (
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M12 2L2 7l10 5 10-5-10-5z" />
+          <path d="M2 17l10 5 10-5" />
+          <path d="M2 12l10 5 10-5" />
+        </svg>
+      );
   }
 }
 
@@ -123,6 +98,7 @@ interface ShopHeaderFilterProps {
   currentSort: string;
   productCount: number;
   categoryCounts: Record<string, number>;
+  categories?: StoreCategory[];
 }
 
 export default function ShopHeaderFilter({
@@ -130,10 +106,24 @@ export default function ShopHeaderFilter({
   currentSort,
   productCount,
   categoryCounts,
+  categories,
 }: ShopHeaderFilterProps) {
+  const sourceCats = categories && categories.length > 0 ? categories : DEFAULT_STORE_CATEGORIES;
+  const CATEGORIES_DATA: CategoryMeta[] = [
+    ALL_CATEGORY_META,
+    ...sourceCats.map((c) => ({
+      value: c.slug,
+      label: c.name,
+      shortLabel: c.shortLabel || c.name.split(' ')[0],
+      tag: c.tag,
+      title: c.title || c.name,
+      description: c.description,
+    })),
+  ];
+
   // Stable active category metadata — zero jitter or bouncing on hover
   const displayCategory = currentCategory || 'all';
-  const activeMeta = CATEGORIES_DATA.find(c => c.value === displayCategory) || CATEGORIES_DATA[0];
+  const activeMeta = CATEGORIES_DATA.find(c => c.value === displayCategory) || ALL_CATEGORY_META;
 
   return (
     <div className={styles.wrapper}>

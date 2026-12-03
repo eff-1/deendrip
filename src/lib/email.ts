@@ -830,6 +830,25 @@ export async function sendOrderConfirmationEmail(order: Order): Promise<boolean>
     })
     .join('');
 
+  const hasBespokeOrPreorder = items.some(
+    (it) =>
+      it.variantNameSnapshot.includes('[MADE TO ORDER') ||
+      it.variantNameSnapshot.includes('[PRE-ORDER')
+  );
+
+  const bespokeNoticeHtml = hasBespokeOrPreorder
+    ? `
+      <div style="margin: 18px 0 6px 0; padding: 14px 16px; border-radius: 10px; background-color: #f0f9ff; border: 1px solid #bae6fd;">
+        <div style="font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #0369a1; margin-bottom: 4px;">
+          Custom-Made / Pre-Order Production Confirmed
+        </div>
+        <div style="font-size: 13.5px; color: #0c4a6e; line-height: 1.55;">
+          One or more pieces in your order are crafted specifically after payment. Our Lagos atelier has queued your piece for production and we will message you directly via email &amp; WhatsApp as soon as it is finished and ready for dispatch.
+        </div>
+      </div>
+    `
+    : '';
+
   const discountLineHtml =
     (order.discountKobo ?? 0) > 0
       ? `<tr>
@@ -865,6 +884,7 @@ export async function sendOrderConfirmationEmail(order: Order): Promise<boolean>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-bottom: 1px solid #cfe8fc;">
       ${itemsRowsHtml}
     </table>
+    ${bespokeNoticeHtml}
 
     <!-- Right-Aligned Totals -->
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding: 14px 0 18px 0; border-bottom: 1px solid #cfe8fc; margin-bottom: 24px;">

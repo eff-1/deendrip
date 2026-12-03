@@ -65,7 +65,7 @@ export interface CalculatedOrder {
  * Never trusts prices, discounts, shipping fees, or payment totals sent by the browser.
  */
 export function validateAndCalculateOrder(
-  items: Array<{ variantId: string; quantity: number }>,
+  items: Array<{ variantId: string; quantity: number; customNote?: string }>,
   deliveryState: string,
   deliveryCity: string = '',
   deliveryAddress: string = '',
@@ -81,6 +81,7 @@ export function validateAndCalculateOrder(
 
   // Merge duplicate variant entries safely so stock checks cannot be bypassed by splitting lines
   const mergedQuantities = new Map<string, number>();
+  const customNotesByVariant = new Map<string, string>();
   for (const item of items) {
     if (!item?.variantId || typeof item.variantId !== 'string') {
       throw new Error('Invalid item variant');
@@ -94,6 +95,9 @@ export function validateAndCalculateOrder(
       throw new Error('Maximum quantity per item variant is 25');
     }
     mergedQuantities.set(item.variantId, combined);
+    if (typeof item.customNote === 'string' && item.customNote.trim()) {
+      customNotesByVariant.set(item.variantId, item.customNote.trim().slice(0, 260));
+    }
   }
 
   let subtotalKobo = 0;
@@ -114,6 +118,7 @@ export function validateAndCalculateOrder(
         p.price_kobo as product_price_kobo,
         p.sale_price_kobo,
         p.is_published,
+        p.details_json,
         (
           SELECT image_url FROM product_images pi
           WHERE pi.product_id = p.id
@@ -135,6 +140,7 @@ export function validateAndCalculateOrder(
       product_price_kobo: number;
       sale_price_kobo: number | null;
       is_published: number;
+      details_json: string | null;
       primary_image_url: string | null;
     } | undefined;
 
@@ -146,7 +152,18 @@ export function validateAndCalculateOrder(
       throw new Error(`Product "${row.product_name}" is currently unavailable`);
     }
 
-    if (row.stock_quantity < quantity) {
+    let parsedDetails: { orderType?: string; productionLeadTime?: string } = {};
+    if (row.details_json) {
+      try {
+        parsedDetails = JSON.parse(row.details_json) || {};
+      } catch {}
+    }
+    const orderType =
+      parsedDetails.orderType === 'custom_made' || parsedDetails.orderType === 'preorder'
+        ? parsedDetails.orderType
+        : 'ready_stock';
+
+    if (orderType === 'ready_stock' && row.stock_quantity < quantity) {
       throw new Error(
         row.stock_quantity === 0
           ? `"${row.product_name}" (Size: ${row.size}) just sold out.`
@@ -164,11 +181,20 @@ export function validateAndCalculateOrder(
     const itemSubtotalKobo = unitPriceKobo * quantity;
     subtotalKobo += itemSubtotalKobo;
 
+    const noteText = customNotesByVariant.get(variantId);
+    const modeTag =
+      orderType === 'custom_made'
+        ? ` [MADE TO ORDER${parsedDetails.productionLeadTime ? ` · ${parsedDetails.productionLeadTime}` : ''}]`
+        : orderType === 'preorder'
+        ? ` [PRE-ORDER${parsedDetails.productionLeadTime ? ` · ${parsedDetails.productionLeadTime}` : ''}]`
+        : '';
+    const noteSuffix = noteText ? ` — Custom Note: ${noteText}` : '';
+
     verifiedItems.push({
       productId: row.product_id,
       variantId: row.variant_id,
       productNameSnapshot: row.product_name,
-      variantNameSnapshot: `Size: ${row.size}${row.color ? ` / ${row.color}` : ''}`,
+      variantNameSnapshot: `Size: ${row.size}${row.color ? ` / ${row.color}` : ''}${modeTag}${noteSuffix}`,
       unitPriceKoboSnapshot: unitPriceKobo,
       quantity,
       subtotalKobo: itemSubtotalKobo,

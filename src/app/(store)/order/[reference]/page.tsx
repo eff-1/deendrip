@@ -309,6 +309,29 @@ export default async function OrderConfirmationPage({
 
           <div className={styles.itemsSection}>
             <h3>Ordered Items ({order.items?.length || 0})</h3>
+            {order.items?.some(
+              (it) =>
+                it.variantNameSnapshot.includes('[MADE TO ORDER') ||
+                it.variantNameSnapshot.includes('[PRE-ORDER')
+            ) && (
+              <div
+                style={{
+                  marginBottom: '1rem',
+                  padding: '0.85rem 1rem',
+                  borderRadius: '8px',
+                  backgroundColor: 'rgba(14, 165, 233, 0.08)',
+                  border: '1px solid rgba(14, 165, 233, 0.28)',
+                  fontSize: '0.84rem',
+                  lineHeight: 1.5,
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <strong style={{ display: 'block', color: 'var(--accent-primary)', marginBottom: '2px' }}>
+                  Custom-Made / Pre-Order Production
+                </strong>
+                Your bespoke / pre-order piece enters production once payment is confirmed. Our Lagos studio will contact you directly via email &amp; WhatsApp as soon as it is completed and ready for dispatch.
+              </div>
+            )}
             {order.items?.map(item => (
               <div key={item.id} className={styles.itemRow}>
                 <div className={styles.itemLeft}>

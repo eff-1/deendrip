@@ -1,6 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { getProductsAsync } from '@/lib/db';
+import { getCategoriesAsync } from '@/lib/categories';
 import type { Category, Product } from '@/lib/types';
 import ProductCard from '@/components/ProductCard';
 import ShopHeaderFilter from './ShopHeaderFilter';
@@ -10,7 +11,7 @@ export const dynamic = 'force-dynamic';
 
 export const metadata = {
   title: 'Catalogue AW-26 | Shop Deen Drip Streetwear',
-  description: 'Explore the 100% authentic Deen Drip collection. Authentic foam truckers, heavyweight tees, tactical denim cargos, and statement resort shirts.',
+  description: 'Explore the 100% authentic Deen Drip collection. Authentic foam truckers, heavyweight tees, tactical denim cargos, hoodies, and custom-made jalabs.',
 };
 
 export default async function ShopPage({
@@ -22,23 +23,26 @@ export default async function ShopPage({
   const currentCategory = (resolvedParams.category as Category | 'all') || 'all';
   const currentSort = resolvedParams.sort || 'featured';
 
-  // Get all published products from Turso/SQLite to compute exact category counts
-  const allProducts = await getProductsAsync({ publishedOnly: true });
+  // Fetch published products & live category definitions in parallel
+  const [allProducts, categories] = await Promise.all([
+    getProductsAsync({ publishedOnly: true }),
+    getCategoriesAsync({ activeOnly: true }),
+  ]);
 
   const categoryCounts: Record<string, number> = {
     all: allProducts.length,
-    caps: allProducts.filter(p => p.category === 'caps').length,
-    tees: allProducts.filter(p => p.category === 'tees').length,
-    trousers: allProducts.filter(p => p.category === 'trousers').length,
-    tracksuits: allProducts.filter(p => p.category === 'tracksuits').length,
-    'hoodies-polos': allProducts.filter(p => p.category === 'hoodies-polos').length,
-    shirts: allProducts.filter(p => p.category === 'shirts').length,
   };
+  for (const cat of categories) {
+    categoryCounts[cat.slug] = allProducts.filter((p) => p.category === cat.slug).length;
+  }
 
-  // Filter products by category
-  let products = currentCategory === 'all'
-    ? allProducts
-    : allProducts.filter(p => p.category === currentCategory);
+  // Filter products by category (support legacy 'hoodies-polos' links cleanly)
+  let products =
+    currentCategory === 'all'
+      ? allProducts
+      : currentCategory === 'hoodies-polos'
+      ? allProducts.filter((p) => p.category === 'jalabs-gowns' || p.category === 'hoodies-sweaters' || p.category === 'hoodies-polos')
+      : allProducts.filter((p) => p.category === currentCategory);
 
   // Sorting logic
   if (currentSort === 'price-low') {
@@ -56,6 +60,7 @@ export default async function ShopPage({
         currentSort={currentSort}
         productCount={products.length}
         categoryCounts={categoryCounts}
+        categories={categories}
       />
 
       <div className="container">

@@ -3,6 +3,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { getProductsAsync } from '@/lib/db';
 import { getStoreSettingsAsync } from '@/lib/enterpriseDb';
+import { getCategoriesAsync } from '@/lib/categories';
 import CandleDropSection from '@/components/CandleDropSection';
 import HeroSection from '@/components/HeroSection';
 import styles from './page.module.css';
@@ -10,9 +11,10 @@ import styles from './page.module.css';
 export const dynamic = 'force-dynamic';
 
 export default async function HomePage() {
-  const [allDropProducts, settings] = await Promise.all([
+  const [allDropProducts, settings, homeCategories] = await Promise.all([
     getProductsAsync({ newDropOnly: true, publishedOnly: true }),
     getStoreSettingsAsync(),
+    getCategoriesAsync({ activeOnly: true, homeOnly: true }),
   ]);
   const stageSlugs = [
     'deendrip-vt-shirt-black',
@@ -131,65 +133,26 @@ export default async function HomePage() {
           </div>
 
           <div className={styles.categoryGrid}>
-            <Link href="/shop?category=tees" className={styles.categoryCard}>
-              <Image
-                src="/assets/products/deendrip-vt-shirt-black.jpeg"
-                alt="Tees & Graphic Tops"
-                fill
-                sizes="(max-width: 900px) 50vw, 25vw"
-                className={styles.catImg}
-              />
-              <div className={styles.catOverlay} />
-              <div className={styles.catContent}>
-                <span className={styles.catNumber}>01</span>
-                <h3 className={styles.catName}>Tees & Tops</h3>
-              </div>
-            </Link>
-
-            <Link href="/shop?category=caps" className={styles.categoryCard}>
-              <Image
-                src="/assets/products/multi-colored-foam-truckers.jpg"
-                alt="Caps & Headwear"
-                fill
-                sizes="(max-width: 900px) 50vw, 25vw"
-                className={styles.catImg}
-              />
-              <div className={styles.catOverlay} />
-              <div className={styles.catContent}>
-                <span className={styles.catNumber}>02</span>
-                <h3 className={styles.catName}>Caps & Headwear</h3>
-              </div>
-            </Link>
-
-            <Link href="/shop?category=trousers" className={styles.categoryCard}>
-              <Image
-                src="/assets/products/multi-colored-jean-cargo-pants.jpeg"
-                alt="Cargo & Pants"
-                fill
-                sizes="(max-width: 900px) 50vw, 25vw"
-                className={styles.catImg}
-              />
-              <div className={styles.catOverlay} />
-              <div className={styles.catContent}>
-                <span className={styles.catNumber}>03</span>
-                <h3 className={styles.catName}>Cargo & Pants</h3>
-              </div>
-            </Link>
-
-            <Link href="/shop?category=hoodies-polos" className={styles.categoryCard}>
-              <Image
-                src="/assets/products/hoodie-jalab-brown.jpeg"
-                alt="Hoodies & Jalabs"
-                fill
-                sizes="(max-width: 900px) 50vw, 25vw"
-                className={styles.catImg}
-              />
-              <div className={styles.catOverlay} />
-              <div className={styles.catContent}>
-                <span className={styles.catNumber}>04</span>
-                <h3 className={styles.catName}>Hoodies & Jalabs</h3>
-              </div>
-            </Link>
+            {homeCategories.map((cat, idx) => (
+              <Link
+                key={cat.slug}
+                href={`/shop?category=${encodeURIComponent(cat.slug)}`}
+                className={styles.categoryCard}
+              >
+                <Image
+                  src={cat.imageUrl || '/assets/products/deendrip-vt-shirt-black.jpeg'}
+                  alt={cat.name}
+                  fill
+                  sizes="(max-width: 900px) 33vw, 18vw"
+                  className={styles.catImg}
+                />
+                <div className={styles.catOverlay} />
+                <div className={styles.catContent}>
+                  <span className={styles.catNumber}>{String(idx + 1).padStart(2, '0')}</span>
+                  <h3 className={styles.catName}>{cat.name}</h3>
+                </div>
+              </Link>
+            ))}
           </div>
         </div>
       </section>

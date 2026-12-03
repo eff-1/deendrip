@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getStoreSettingsAsync, getPromotionsAsync } from '@/lib/enterpriseDb';
+import { getCategoriesAsync, DEFAULT_STORE_CATEGORIES } from '@/lib/categories';
 import { getAllDeliveryZones } from '@/lib/db';
 import { getTursoClient } from '@/lib/turso';
 
@@ -7,9 +8,10 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    const [settings, promotions] = await Promise.all([
+    const [settings, promotions, categories] = await Promise.all([
       getStoreSettingsAsync(),
       getPromotionsAsync(true),
+      getCategoriesAsync({ activeOnly: true }),
     ]);
 
     let zones = getAllDeliveryZones();
@@ -75,6 +77,7 @@ export async function GET() {
         checkoutEnabled: settings.checkout_enabled !== 'false',
         paystackChannels,
         deliveryZones: zones,
+        categories,
         activePromotions: activePromos,
         promoCount: activePromos.length,
       },
@@ -92,6 +95,7 @@ export async function GET() {
       checkoutEnabled: true,
       paystackChannels: ['card', 'bank_transfer', 'ussd', 'bank'],
       deliveryZones: [],
+      categories: DEFAULT_STORE_CATEGORIES,
       activePromotions: [],
       promoCount: 0,
     });

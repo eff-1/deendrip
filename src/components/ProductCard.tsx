@@ -42,7 +42,11 @@ export default function ProductCard({ product, index }: ProductCardProps) {
   };
 
   const totalStock = product.variants.reduce((sum, v) => sum + v.stockQuantity, 0);
-  const isOutOfStock = totalStock <= 0;
+  const orderType = product.orderType || product.details?.orderType || 'ready_stock';
+  const isCustomMade = orderType === 'custom_made';
+  const isPreorder = orderType === 'preorder';
+  const isBespokeOrPreorder = isCustomMade || isPreorder;
+  const isOutOfStock = !isBespokeOrPreorder && totalStock <= 0;
 
   const indexLabel = index !== undefined ? String(index).padStart(2, '0') : null;
 
@@ -85,7 +89,9 @@ export default function ProductCard({ product, index }: ProductCardProps) {
       priceKobo: product.priceKobo,
       quantity: 1,
       imageUrl: primaryImage?.imageUrl || '',
-      maxStock: variant.stockQuantity,
+      maxStock: isBespokeOrPreorder ? Math.max(10, variant.stockQuantity) : variant.stockQuantity,
+      orderType,
+      productionLeadTime: product.productionLeadTime || product.details?.productionLeadTime,
     }, false); // Do NOT pop open drawer!
 
     setJustAdded(true);
@@ -159,7 +165,9 @@ export default function ProductCard({ product, index }: ProductCardProps) {
 
         {/* Badges */}
         <div className={styles.badgeContainer}>
-          {product.isNewDrop && <span className="badge badge-sky">New Drop</span>}
+          {isCustomMade && <span className="badge badge-sky">Custom Made</span>}
+          {isPreorder && <span className="badge badge-sky">Pre-Order</span>}
+          {!isBespokeOrPreorder && product.isNewDrop && <span className="badge badge-sky">New Drop</span>}
           {isOutOfStock && <span className="badge badge-dark">Sold Out</span>}
         </div>
 

@@ -16,7 +16,7 @@ export default function CollectionsPage() {
       tagline: '450 GSM Ultra-Heavyweight · 4 Colorways',
       description: 'The signature elongated Jalabiya-meets-hoodie silhouette in Midnight Black, Light Blue, Olive Green, and Off-White. Premium fleece, architectural hood, split side-hem vents.',
       image: '/assets/products/sahari-line-hoodie-jalab-black.jpeg',
-      link: '/shop?category=hoodies-polos',
+      link: '/shop?category=jalabs-gowns',
       itemsCount: '4 Colorways',
     },
     {
@@ -43,7 +43,7 @@ export default function CollectionsPage() {
       tagline: '380 GSM Brushed Fleece',
       description: 'The everyday luxury staple. Drop-shoulder profile, tonal drawstring hood, deep kangaroo pouch, and durable ribbed cuffs. Also features the brown Hoodie Jalab.',
       image: '/assets/products/hoodie-essential-front.jpeg',
-      link: '/shop?category=hoodies-polos',
+      link: '/shop?category=hoodies-sweaters',
       itemsCount: '3 Pieces',
     },
     {

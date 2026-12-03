@@ -47,9 +47,26 @@ export default function ProductDetailClient({ product, similarProducts = [] }: P
   ) as string[];
 
   // Active variant (select first variant in stock or first variant)
+  const orderType = product.orderType || product.details?.orderType || 'ready_stock';
+  const isCustomMade = orderType === 'custom_made';
+  const isPreorder = orderType === 'preorder';
+  const isBespokeOrPreorder = isCustomMade || isPreorder;
+  const productionLeadTime = product.productionLeadTime || product.details?.productionLeadTime || '5–10 working days';
+  const customOrderNote =
+    product.customOrderNote ||
+    product.details?.customOrderNote ||
+    (isCustomMade
+      ? 'Crafted specifically to order once payment is confirmed. Our studio will contact you directly once production is complete and ready for dispatch.'
+      : isPreorder
+      ? 'Reserved in our upcoming production batch. We will notify you via email & WhatsApp as soon as your piece is ready to ship.'
+      : '');
+  const allowCustomNote =
+    product.allowCustomNote ?? product.details?.allowCustomNote ?? isCustomMade;
+
   const initialVariant = product.variants.find(v => v.stockQuantity > 0) || product.variants[0];
   const [selectedColor, setSelectedColor] = useState<string>(initialVariant?.color || distinctColors[0] || '');
   const [selectedVariantId, setSelectedVariantId] = useState<string>(initialVariant?.id || '');
+  const [customerTailoringNote, setCustomerTailoringNote] = useState('');
 
   // Filter variants for currently selected color if product has multiple colors
   const filteredVariants = distinctColors.length > 0 && selectedColor
@@ -58,7 +75,8 @@ export default function ProductDetailClient({ product, similarProducts = [] }: P
 
   const selectedVariant = product.variants.find(v => v.id === selectedVariantId) || filteredVariants[0] || initialVariant;
   const currentStock = selectedVariant ? selectedVariant.stockQuantity : 0;
-  const isOutOfStock = currentStock <= 0;
+  const effectiveMaxStock = isBespokeOrPreorder ? Math.max(10, currentStock) : currentStock;
+  const isOutOfStock = !isBespokeOrPreorder && currentStock <= 0;
 
   const handleColorSelect = (colorName: string) => {
     setSelectedColor(colorName);
@@ -131,7 +149,10 @@ export default function ProductDetailClient({ product, similarProducts = [] }: P
       priceKobo: selectedVariant.priceOverrideKobo || product.priceKobo,
       quantity,
       imageUrl: activeImage ? activeImage.imageUrl : '/assets/brand/deen-drip-logo-black.png',
-      maxStock: currentStock,
+      maxStock: effectiveMaxStock,
+      orderType,
+      productionLeadTime: isBespokeOrPreorder ? productionLeadTime : undefined,
+      customNote: allowCustomNote && customerTailoringNote.trim() ? customerTailoringNote.trim() : undefined,
     });
 
     setAddedFeedback(true);
@@ -269,11 +290,10 @@ export default function ProductDetailClient({ product, similarProducts = [] }: P
           </div>
 
           <div className={styles.categoryBadgeRow}>
-            <span className={styles.categoryPill}>{product.category.replace('-', ' ')}</span>
-            {product.isNewDrop && <span className={styles.newDropBadge}>NEW DROP</span>}
-            {product.name.toLowerCase().includes('pre order') || product.description.toLowerCase().includes('pre-order') ? (
-              <span className={styles.preOrderBadge}>PRE-ORDER ONLY</span>
-            ) : null}
+            <span className={styles.categoryPill}>{product.category.replace(/-/g, ' ')}</span>
+            {isCustomMade && <span className={styles.preOrderBadge}>CUSTOM MADE · MADE TO ORDER</span>}
+            {isPreorder && <span className={styles.preOrderBadge}>PRE-ORDER DROP</span>}
+            {!isBespokeOrPreorder && product.isNewDrop && <span className={styles.newDropBadge}>NEW DROP</span>}
           </div>
 
           <h1 className={styles.title}>{product.name}</h1>
@@ -286,6 +306,64 @@ export default function ProductDetailClient({ product, similarProducts = [] }: P
           </div>
 
           <p className={styles.description}>{product.description}</p>
+
+          {/* Bespoke / Made-to-Order Production & Studio Communication Notice */}
+          {isBespokeOrPreorder && (
+            <div
+              style={{
+                padding: '0.9rem 1rem',
+                borderRadius: '10px',
+                backgroundColor: 'rgba(14, 165, 233, 0.08)',
+                border: '1px solid rgba(14, 165, 233, 0.28)',
+                marginBottom: '1rem',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '0.35rem' }}>
+                <strong style={{ fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--accent-primary)' }}>
+                  {isCustomMade ? 'Tailored & Produced on Order' : 'Pre-Order Production Drop'}
+                </strong>
+                <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                  Est. Production: {productionLeadTime}
+                </span>
+              </div>
+              <p style={{ fontSize: '0.82rem', lineHeight: 1.5, color: 'var(--text-secondary)', margin: 0 }}>
+                {customOrderNote}
+              </p>
+            </div>
+          )}
+
+          {allowCustomNote && (
+            <div style={{ marginBottom: '1rem' }}>
+              <label
+                htmlFor="dd-tailoring-note"
+                style={{
+                  display: 'block',
+                  fontSize: '0.76rem',
+                  fontWeight: 700,
+                  letterSpacing: '0.04em',
+                  textTransform: 'uppercase',
+                  color: 'var(--text-primary)',
+                  marginBottom: '0.4rem',
+                }}
+              >
+                Preferred Length / Custom Fit Note (Optional)
+              </label>
+              <textarea
+                id="dd-tailoring-note"
+                rows={2}
+                maxLength={240}
+                value={customerTailoringNote}
+                onChange={(e) => setCustomerTailoringNote(e.target.value)}
+                placeholder="e.g. Height 5'10, prefer slightly longer sleeve or relaxed chest fit"
+                style={{
+                  width: '100%',
+                  padding: '0.65rem 0.85rem',
+                  borderRadius: '8px',
+                  fontSize: '0.84rem',
+                }}
+              />
+            </div>
+          )}
 
           {/* Colorway Switcher for Sahari Line Hoodie Jalab collection */}
           {(product.slug.includes('sahari-line-hoodie-jalab') || product.slug === 'hoodie-jalab-brown') && (
@@ -413,7 +491,7 @@ export default function ProductDetailClient({ product, similarProducts = [] }: P
             <div className={styles.sizeGrid}>
               {filteredVariants.map(v => {
                 const isSelected = v.id === selectedVariantId;
-                const isVariantSoldOut = v.stockQuantity <= 0;
+                const isVariantSoldOut = !isBespokeOrPreorder && v.stockQuantity <= 0;
 
                 return (
                   <button
@@ -434,8 +512,8 @@ export default function ProductDetailClient({ product, similarProducts = [] }: P
             </div>
           </div>
 
-          {/* Stock Count Indicator */}
-          {currentStock > 0 && currentStock <= 5 && (
+          {/* Stock Count Indicator (only for Ready-to-Ship items) */}
+          {!isBespokeOrPreorder && currentStock > 0 && currentStock <= 5 && (
             <div className={styles.stockAlert}>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <circle cx="12" cy="12" r="10" />
@@ -464,8 +542,8 @@ export default function ProductDetailClient({ product, similarProducts = [] }: P
               <button
                 type="button"
                 className={styles.qtyBtn}
-                onClick={() => setQuantity(Math.min(currentStock, quantity + 1))}
-                disabled={quantity >= currentStock || isOutOfStock}
+                onClick={() => setQuantity(Math.min(effectiveMaxStock, quantity + 1))}
+                disabled={quantity >= effectiveMaxStock || isOutOfStock}
                 aria-label="Increase quantity"
               >
                 +
@@ -487,6 +565,10 @@ export default function ProductDetailClient({ product, similarProducts = [] }: P
                 </>
               ) : isOutOfStock ? (
                 'Sold Out'
+              ) : isCustomMade ? (
+                'Order Custom Piece'
+              ) : isPreorder ? (
+                'Pre-Order Piece'
               ) : (
                 'Add to Bag'
               )}

@@ -58,6 +58,12 @@ function sanitizeStoredCartItems(raw: unknown): CartItem[] {
       quantity: Math.min(quantity, maxStock),
       imageUrl: normalizeCartImageUrl(item.imageUrl),
       maxStock,
+      orderType:
+        item.orderType === 'custom_made' || item.orderType === 'preorder'
+          ? item.orderType
+          : 'ready_stock',
+      productionLeadTime: item.productionLeadTime ? String(item.productionLeadTime) : undefined,
+      customNote: item.customNote ? String(item.customNote) : undefined,
     });
   }
   return valid;

@@ -144,6 +144,26 @@ export default function CartDrawer() {
                       <h4 className={styles.itemName}>{item.name}</h4>
                     </Link>
                     <div className={styles.itemVariant}>Size: {item.size}</div>
+                    {(item.orderType === 'custom_made' || item.orderType === 'preorder') && (
+                      <div
+                        style={{
+                          fontSize: '0.68rem',
+                          fontWeight: 700,
+                          letterSpacing: '0.06em',
+                          textTransform: 'uppercase',
+                          color: item.orderType === 'custom_made' ? '#8b5e3c' : '#1d4ed8',
+                          marginTop: '3px',
+                        }}
+                      >
+                        {item.orderType === 'custom_made' ? 'Custom Made' : 'Pre-Order'}
+                        {item.productionLeadTime ? ` · ${item.productionLeadTime}` : ''}
+                      </div>
+                    )}
+                    {item.customNote && (
+                      <div style={{ fontSize: '0.72rem', color: 'rgba(17,17,17,0.68)', marginTop: '2px', wordBreak: 'break-word' }}>
+                        Note: {item.customNote}
+                      </div>
+                    )}
                     <div className={styles.itemPrice}>{formatNaira(item.priceKobo)}</div>
 
                     <div className={styles.itemActions}>

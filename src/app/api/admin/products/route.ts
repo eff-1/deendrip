@@ -9,19 +9,15 @@ import {
   recordAdminAudit,
   recordInventoryMovementAsync,
 } from '@/lib/enterpriseDb';
+import {
+  ensureCategoriesSchemaAsync,
+  getCategoriesAsync,
+  upsertCategoryAsync,
+} from '@/lib/categories';
 import { cleanPlainText } from '@/lib/sanitize';
-import type { Category } from '@/lib/types';
+import type { Category, ProductOrderType } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
-
-const VALID_CATEGORIES = new Set<string>([
-  'tees',
-  'caps',
-  'hoodies-polos',
-  'trousers',
-  'tracksuits',
-  'shirts',
-]);
 
 async function loadProductExtendedMap(): Promise<Map<string, Record<string, unknown>>> {
   const map = new Map<string, Record<string, unknown>>();
@@ -54,16 +50,17 @@ export async function GET(request: Request) {
   const g = await guardAdmin(request, 'products.view');
   if (!g.ok) return g.response;
 
-  await ensureEnterpriseSchemaAsync();
+  await Promise.all([ensureEnterpriseSchemaAsync(), ensureCategoriesSchemaAsync()]);
   const { searchParams } = new URL(request.url);
   const category = (searchParams.get('category') || 'all') as Category | 'all';
   const publishedParam = searchParams.get('published');
   const publishedOnly = publishedParam === 'true';
   const searchQuery = searchParams.get('q') || undefined;
 
-  const [baseProducts, extMap] = await Promise.all([
+  const [baseProducts, extMap, categories] = await Promise.all([
     getProductsAsync({ category, publishedOnly, searchQuery }),
     loadProductExtendedMap(),
+    getCategoriesAsync({ activeOnly: false }),
   ]);
 
   const canSeeCost = hasAdminPermission(g.admin, 'products.cost_view');
@@ -93,10 +90,19 @@ export async function GET(request: Request) {
       seoDescription: ext.seo_description ? String(ext.seo_description) : '',
       tags: Array.isArray(tags) ? tags : [],
       scheduledPublishAt: ext.scheduled_publish_at ? String(ext.scheduled_publish_at) : null,
+      orderType: p.orderType || p.details?.orderType || 'ready_stock',
+      productionLeadTime: p.productionLeadTime || p.details?.productionLeadTime || '',
+      customOrderNote: p.customOrderNote || p.details?.customOrderNote || '',
+      allowCustomNote:
+        p.allowCustomNote !== undefined
+          ? p.allowCustomNote
+          : p.details?.allowCustomNote !== undefined
+          ? p.details.allowCustomNote
+          : (p.orderType || p.details?.orderType) === 'custom_made',
     };
   });
 
-  return NextResponse.json({ products, canSeeCost }, { headers: { 'Cache-Control': 'no-store' } });
+  return NextResponse.json({ products, categories, canSeeCost }, { headers: { 'Cache-Control': 'no-store' } });
 }
 
 export async function POST(request: Request) {
@@ -150,15 +156,53 @@ export async function POST(request: Request) {
         ? body.scheduledPublishAt.trim()
         : null;
 
+    const cleanCategorySlug = category
+      .toLowerCase()
+      .replace(/&/g, 'and')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '');
+
     if (!name || name.length < 2) {
       return NextResponse.json({ error: 'Product name must be at least 2 characters.' }, { status: 400 });
     }
-    if (!VALID_CATEGORIES.has(category)) {
+    if (!cleanCategorySlug || cleanCategorySlug === 'all') {
       return NextResponse.json({ error: 'Invalid product category.' }, { status: 400 });
     }
     if (!Number.isFinite(priceKobo) || priceKobo < 10000) {
       return NextResponse.json({ error: 'Base price must be at least ₦100.' }, { status: 400 });
     }
+
+    // Ensure custom category exists in store_categories if newly typed
+    const existingCats = await getCategoriesAsync({ activeOnly: false });
+    if (!existingCats.some((c) => c.slug === cleanCategorySlug)) {
+      const prettyCatName = cleanCategorySlug
+        .replace(/-/g, ' ')
+        .replace(/\b\w/g, (ch) => ch.toUpperCase());
+      await upsertCategoryAsync({
+        slug: cleanCategorySlug,
+        name: prettyCatName,
+        sortOrder: existingCats.length + 1,
+      });
+    }
+
+    const orderType: ProductOrderType =
+      body.orderType === 'custom_made' || body.orderType === 'preorder'
+        ? body.orderType
+        : 'ready_stock';
+    const productionLeadTime = cleanPlainText(body.productionLeadTime || '', 80);
+    const customOrderNote = cleanPlainText(body.customOrderNote || '', 600);
+    const allowCustomNote =
+      body.allowCustomNote !== undefined
+        ? Boolean(body.allowCustomNote)
+        : orderType === 'custom_made';
+
+    const mergedDetails = {
+      ...(body.details && typeof body.details === 'object' ? body.details : {}),
+      orderType,
+      ...(productionLeadTime ? { productionLeadTime } : {}),
+      ...(customOrderNote ? { customOrderNote } : {}),
+      allowCustomNote,
+    };
 
     const rawSlug = cleanPlainText(body.slug || name, 120)
       .toLowerCase()
@@ -189,7 +233,7 @@ export async function POST(request: Request) {
       cleanPlainText(body.sku || '', 48).toUpperCase().replace(/[^A-Z0-9_-]/g, '') ||
       `DD-${slug.slice(0, 8).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
     const now = new Date().toISOString();
-    const detailsJson = body.details ? JSON.stringify(body.details) : null;
+    const detailsJson = JSON.stringify(mergedDetails);
     const tagsJson = JSON.stringify(tags);
 
     const imagesInput: Array<{
@@ -277,7 +321,7 @@ export async function POST(request: Request) {
         name,
         description,
         shortDescription,
-        category,
+        cleanCategorySlug,
         collection,
         baseSku,
         priceKobo,

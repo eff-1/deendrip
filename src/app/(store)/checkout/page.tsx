@@ -1367,7 +1367,11 @@ export default function CheckoutPage() {
           idempotencyKey,
           replaceOrderReference: pendingPayment?.orderReference,
           replaceOrderAccessToken: pendingPayment?.orderAccessToken,
-          items: items.map(i => ({ variantId: i.variantId, quantity: i.quantity })),
+          items: items.map(i => ({
+            variantId: i.variantId,
+            quantity: i.quantity,
+            ...(i.customNote ? { customNote: i.customNote } : {}),
+          })),
         }),
       });
 
@@ -2629,6 +2633,26 @@ export default function CheckoutPage() {
                             Size: {item.size}
                             {item.color ? ` · ${item.color}` : ''} · {formatNaira(item.priceKobo)}
                           </div>
+                          {(item.orderType === 'custom_made' || item.orderType === 'preorder') && (
+                            <div
+                              style={{
+                                fontSize: '0.7rem',
+                                fontWeight: 700,
+                                letterSpacing: '0.05em',
+                                textTransform: 'uppercase',
+                                color: item.orderType === 'custom_made' ? '#8b5e3c' : '#1d4ed8',
+                                marginTop: '2px',
+                              }}
+                            >
+                              {item.orderType === 'custom_made' ? 'Custom Made Atelier' : 'Pre-Order Drop'}
+                              {item.productionLeadTime ? ` · ${item.productionLeadTime}` : ''}
+                            </div>
+                          )}
+                          {item.customNote && (
+                            <div style={{ fontSize: '0.75rem', color: 'rgba(17,17,17,0.72)', marginTop: '2px', wordBreak: 'break-word' }}>
+                              Tailoring note: {item.customNote}
+                            </div>
+                          )}
                           <div className={styles.qtyStepper}>
                             <button
                               type="button"

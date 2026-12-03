@@ -13,18 +13,23 @@ import {
   Star,
 } from 'lucide-react';
 import { compressAndSanitizeImage } from '@/lib/imageOptimizer';
-import type { Category } from '@/lib/types';
+import { DEFAULT_STORE_CATEGORIES } from '@/lib/categoryDefaults';
+import type { Category, ProductOrderType, StoreCategory } from '@/lib/types';
 import type { EnterpriseProduct } from './AdminSharedTypes';
 import styles from './admin-enterprise.module.css';
+
+const FALLBACK_CATEGORIES = DEFAULT_STORE_CATEGORIES;
 
 interface ProductEditorDrawerProps {
   isOpen: boolean;
   product: EnterpriseProduct | null;
+  categories: StoreCategory[];
   canManageProducts: boolean;
   canSeeCost: boolean;
   canDeleteProducts: boolean;
   onClose: () => void;
   onSaved: () => Promise<void>;
+  onCategoriesChanged?: (cats: StoreCategory[]) => void;
   onToast: (msg: string, isError?: boolean) => void;
 }
 
@@ -50,11 +55,13 @@ interface EditableVariant {
 export default function ProductEditorDrawer({
   isOpen,
   product,
+  categories,
   canManageProducts,
   canSeeCost,
   canDeleteProducts,
   onClose,
   onSaved,
+  onCategoriesChanged,
   onToast,
 }: ProductEditorDrawerProps) {
   const [section, setSection] = useState<'general' | 'media' | 'variants' | 'seo'>('general');
@@ -73,6 +80,13 @@ export default function ProductEditorDrawer({
   const [costNaira, setCostNaira] = useState('');
   const [status, setStatus] = useState<'active' | 'draft' | 'archived' | 'scheduled'>('active');
   const [scheduledPublishAt, setScheduledPublishAt] = useState('');
+  const [orderType, setOrderType] = useState<ProductOrderType>('ready_stock');
+  const [productionLeadTime, setProductionLeadTime] = useState('5–7 business days');
+  const [customOrderNote, setCustomOrderNote] = useState('');
+  const [allowCustomNote, setAllowCustomNote] = useState(false);
+  const [addingCategory, setAddingCategory] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [creatingCategory, setCreatingCategory] = useState(false);
   const [isFeatured, setIsFeatured] = useState(false);
   const [isNewDrop, setIsNewDrop] = useState(true);
   const [lowStockThreshold, setLowStockThreshold] = useState(5);
@@ -109,6 +123,16 @@ export default function ProductEditorDrawer({
       setCostNaira(product.costKobo !== null && product.costKobo !== undefined ? String(Math.round(product.costKobo / 100)) : '');
       setStatus((product.status as 'active' | 'draft' | 'archived' | 'scheduled') || (product.isPublished ? 'active' : 'draft'));
       setScheduledPublishAt(product.scheduledPublishAt || '');
+      setOrderType(
+        product.orderType === 'custom_made' || product.orderType === 'preorder'
+          ? product.orderType
+          : 'ready_stock'
+      );
+      setProductionLeadTime(product.productionLeadTime || product.details?.productionLeadTime || '5–7 business days');
+      setCustomOrderNote(product.customOrderNote || product.details?.customOrderNote || '');
+      setAllowCustomNote(Boolean(product.allowCustomNote ?? product.details?.allowCustomNote));
+      setAddingCategory(false);
+      setNewCategoryName('');
       setIsFeatured(Boolean(product.isFeatured));
       setIsNewDrop(Boolean(product.isNewDrop));
       setLowStockThreshold(product.lowStockThreshold || 5);
@@ -151,6 +175,12 @@ export default function ProductEditorDrawer({
       setCostNaira('');
       setStatus('active');
       setScheduledPublishAt('');
+      setOrderType('ready_stock');
+      setProductionLeadTime('5–7 business days');
+      setCustomOrderNote('');
+      setAllowCustomNote(false);
+      setAddingCategory(false);
+      setNewCategoryName('');
       setIsFeatured(false);
       setIsNewDrop(true);
       setLowStockThreshold(5);
@@ -275,6 +305,10 @@ export default function ProductEditorDrawer({
       status: nextStatus,
       isPublished: nextStatus === 'active',
       scheduledPublishAt: nextStatus === 'scheduled' ? scheduledPublishAt || null : null,
+      orderType,
+      productionLeadTime: orderType === 'ready_stock' ? '' : productionLeadTime.trim() || '5–7 business days',
+      customOrderNote: orderType === 'ready_stock' ? '' : customOrderNote.trim(),
+      allowCustomNote: orderType !== 'ready_stock' && allowCustomNote,
       isFeatured,
       isNewDrop,
       lowStockThreshold,
@@ -470,20 +504,141 @@ export default function ProductEditorDrawer({
 
               <div className={styles.splitGrid2}>
                 <div>
-                  <label className={styles.fieldLabel}>Category *</label>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+                    <label className={styles.fieldLabel} style={{ marginBottom: 0 }}>Category *</label>
+                    {canManageProducts && (
+                      <button
+                        type="button"
+                        onClick={() => setAddingCategory((v) => !v)}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          padding: 0,
+                          fontSize: '0.72rem',
+                          fontWeight: 600,
+                          color: 'var(--ad-sky)',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {addingCategory ? 'Cancel' : '+ New Category'}
+                      </button>
+                    )}
+                  </div>
                   <select className={styles.select} value={category} onChange={(e) => setCategory(e.target.value as Category)}>
-                    <option value="tees">Tees &amp; Graphic Tops</option>
-                    <option value="caps">Caps &amp; Headwear</option>
-                    <option value="hoodies-polos">Hoodies &amp; Polos</option>
-                    <option value="trousers">Trousers &amp; Cargo</option>
-                    <option value="tracksuits">Tracksuits &amp; Sets</option>
-                    <option value="shirts">Resort Shirts &amp; Jackets</option>
+                    {(categories.length > 0 ? categories : FALLBACK_CATEGORIES).map((cat) => (
+                      <option key={cat.slug} value={cat.slug}>
+                        {cat.name}
+                      </option>
+                    ))}
+                    {!(categories.length > 0 ? categories : FALLBACK_CATEGORIES).some((c) => c.slug === category) && (
+                      <option value={category}>{category}</option>
+                    )}
                   </select>
+                  {addingCategory && (
+                    <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                      <input
+                        className={styles.input}
+                        value={newCategoryName}
+                        onChange={(e) => setNewCategoryName(e.target.value)}
+                        placeholder="e.g. Bespoke Jalabs"
+                      />
+                      <button
+                        type="button"
+                        disabled={creatingCategory || !newCategoryName.trim()}
+                        className={`${styles.btn} ${styles.btnSecondary} ${styles.btnSm}`}
+                        onClick={async () => {
+                          if (!newCategoryName.trim()) return;
+                          setCreatingCategory(true);
+                          try {
+                            const res = await fetch('/api/admin/categories', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ name: newCategoryName.trim(), showOnHome: true, isActive: true }),
+                            });
+                            const data = await res.json();
+                            if (!res.ok) throw new Error(data.error || 'Failed to add category');
+                            if (Array.isArray(data.categories)) onCategoriesChanged?.(data.categories);
+                            if (data.category?.slug) setCategory(data.category.slug as Category);
+                            setNewCategoryName('');
+                            setAddingCategory(false);
+                            onToast(`Category "${data.category?.name || newCategoryName}" created.`);
+                          } catch (err) {
+                            onToast(err instanceof Error ? err.message : 'Failed to create category', true);
+                          } finally {
+                            setCreatingCategory(false);
+                          }
+                        }}
+                      >
+                        {creatingCategory ? '...' : 'Add'}
+                      </button>
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className={styles.fieldLabel}>Collection</label>
                   <input className={styles.input} value={collection} onChange={(e) => setCollection(e.target.value)} placeholder="AW-26 Core" />
                 </div>
+              </div>
+
+              <div
+                style={{
+                  border: '1px solid var(--ad-border)',
+                  borderRadius: 10,
+                  padding: 12,
+                  background: 'var(--ad-surface-2, rgba(255,255,255,0.02))',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
+                }}
+              >
+                <div className={styles.splitGrid2}>
+                  <div>
+                    <label className={styles.fieldLabel}>Fulfillment Mode</label>
+                    <select
+                      className={styles.select}
+                      value={orderType}
+                      onChange={(e) => setOrderType(e.target.value as ProductOrderType)}
+                    >
+                      <option value="ready_stock">Ready to Ship (Standard Inventory)</option>
+                      <option value="custom_made">Custom-Made / Atelier (Made to Order)</option>
+                      <option value="preorder">Pre-Order Drop (Produced After Purchase)</option>
+                    </select>
+                  </div>
+                  {orderType !== 'ready_stock' && (
+                    <div>
+                      <label className={styles.fieldLabel}>Production Lead Time</label>
+                      <input
+                        className={styles.input}
+                        value={productionLeadTime}
+                        onChange={(e) => setProductionLeadTime(e.target.value)}
+                        placeholder="e.g. 5–7 business days"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {orderType !== 'ready_stock' && (
+                  <>
+                    <div>
+                      <label className={styles.fieldLabel}>Customer Studio Communication Note</label>
+                      <textarea
+                        className={styles.textarea}
+                        rows={2}
+                        value={customOrderNote}
+                        onChange={(e) => setCustomOrderNote(e.target.value)}
+                        placeholder="Shown on product page & order receipt: e.g. Tailored after your order is confirmed. Our atelier team will message you on WhatsApp / Email once ready for dispatch."
+                      />
+                    </div>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={allowCustomNote}
+                        onChange={(e) => setAllowCustomNote(e.target.checked)}
+                      />
+                      <span>Allow customer to add height / fit / tailoring note before adding to bag</span>
+                    </label>
+                  </>
+                )}
               </div>
 
               <div className={styles.splitGrid2}>

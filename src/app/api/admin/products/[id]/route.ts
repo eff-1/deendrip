@@ -164,9 +164,34 @@ export async function PATCH(
       setCols.push('scheduled_publish_at = ?');
       args.push(typeof body.scheduledPublishAt === 'string' && body.scheduledPublishAt.trim() ? body.scheduledPublishAt.trim() : null);
     }
-    if (body.details !== undefined) {
+    if (
+      body.details !== undefined ||
+      body.orderType !== undefined ||
+      body.productionLeadTime !== undefined ||
+      body.customOrderNote !== undefined ||
+      body.allowCustomNote !== undefined
+    ) {
+      const baseDetails = {
+        ...(existing.details || {}),
+        ...(body.details && typeof body.details === 'object' ? body.details : {}),
+      };
+      if (body.orderType !== undefined) {
+        baseDetails.orderType =
+          body.orderType === 'custom_made' || body.orderType === 'preorder'
+            ? body.orderType
+            : 'ready_stock';
+      }
+      if (body.productionLeadTime !== undefined) {
+        baseDetails.productionLeadTime = cleanPlainText(body.productionLeadTime, 80);
+      }
+      if (body.customOrderNote !== undefined) {
+        baseDetails.customOrderNote = cleanPlainText(body.customOrderNote, 600);
+      }
+      if (body.allowCustomNote !== undefined) {
+        baseDetails.allowCustomNote = Boolean(body.allowCustomNote);
+      }
       setCols.push('details_json = ?');
-      args.push(JSON.stringify(body.details));
+      args.push(JSON.stringify(baseDetails));
     }
 
     if (setCols.length > 0) {

@@ -351,10 +351,19 @@ export function getEstimatedItemWeightKg(category?: string, productName?: string
   if (cat === 'caps' || name.includes('cap') || name.includes('trucker') || name.includes('snapback')) {
     return 0.18;
   }
-  if (cat === 'hoodies-polos' || name.includes('hoodie') || name.includes('jalab')) {
+  if (
+    cat === 'jalabs-gowns' ||
+    cat === 'hoodies-sweaters' ||
+    cat === 'hoodies-polos' ||
+    name.includes('hoodie') ||
+    name.includes('sweater') ||
+    name.includes('jalab') ||
+    name.includes('gown') ||
+    name.includes('kaftan')
+  ) {
     return 0.9;
   }
-  if (cat === 'trousers' || name.includes('cargo') || name.includes('pant') || name.includes('jean')) {
+  if (cat === 'trousers' || name.includes('cargo') || name.includes('pant') || name.includes('trouser') || name.includes('jean')) {
     return 0.65;
   }
   if (cat === 'tracksuits' || name.includes('tracksuit') || name.includes('set')) {

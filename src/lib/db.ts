@@ -803,6 +803,11 @@ export async function getProductsAsync(options?: {
         } catch {}
       }
 
+      const orderType =
+        details?.orderType === 'custom_made' || details?.orderType === 'preorder'
+          ? details.orderType
+          : 'ready_stock';
+
       return {
         id,
         slug: String(r.slug),
@@ -814,6 +819,10 @@ export async function getProductsAsync(options?: {
         isPublished: Number(r.is_published) === 1,
         isFeatured: Number(r.is_featured) === 1,
         isNewDrop: Number(r.is_new_drop) === 1,
+        orderType,
+        productionLeadTime: details?.productionLeadTime,
+        customOrderNote: details?.customOrderNote,
+        allowCustomNote: details?.allowCustomNote,
         details,
         images: imagesByProdId.get(id) || [],
         variants: variantsByProdId.get(id) || [],
@@ -888,6 +897,11 @@ function hydrateProduct(db: DatabaseSync, row: any): Product {
     }
   }
 
+  const orderType =
+    details?.orderType === 'custom_made' || details?.orderType === 'preorder'
+      ? details.orderType
+      : 'ready_stock';
+
   return {
     id: row.id,
     slug: row.slug,
@@ -899,12 +913,126 @@ function hydrateProduct(db: DatabaseSync, row: any): Product {
     isPublished: row.is_published === 1,
     isFeatured: row.is_featured === 1,
     isNewDrop: row.is_new_drop === 1,
+    orderType,
+    productionLeadTime: details?.productionLeadTime,
+    customOrderNote: details?.customOrderNote,
+    allowCustomNote: details?.allowCustomNote,
     details,
     images,
     variants,
     createdAt: row.created_at,
     updatedAt: row.updated_at ?? undefined,
   };
+}
+
+/**
+ * Syncs newly-created or updated products/variants/images from Turso into the local SQLite
+ * instance on cold serverless lambdas so synchronous checkout validation always sees live catalog items.
+ */
+export async function syncCatalogFromTursoAsync(): Promise<void> {
+  const turso = getTursoClient();
+  if (!turso) return;
+
+  try {
+    const [prodRes, imgRes, varRes] = await Promise.all([
+      turso.execute('SELECT * FROM products'),
+      turso.execute('SELECT * FROM product_images'),
+      turso.execute('SELECT * FROM product_variants'),
+    ]);
+    if (prodRes.rows.length === 0) return;
+
+    const db = getDb();
+    db.exec('BEGIN IMMEDIATE;');
+    try {
+      const upProd = db.prepare(`
+        INSERT INTO products (
+          id, slug, name, description, category, price_kobo, sale_price_kobo,
+          is_published, is_featured, is_new_drop, details_json, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          slug = excluded.slug,
+          name = excluded.name,
+          description = excluded.description,
+          category = excluded.category,
+          price_kobo = excluded.price_kobo,
+          sale_price_kobo = excluded.sale_price_kobo,
+          is_published = excluded.is_published,
+          is_featured = excluded.is_featured,
+          is_new_drop = excluded.is_new_drop,
+          details_json = excluded.details_json,
+          updated_at = excluded.updated_at
+      `);
+
+      for (const p of prodRes.rows) {
+        upProd.run(
+          String(p.id),
+          String(p.slug),
+          String(p.name),
+          String(p.description || ''),
+          String(p.category || 'tees'),
+          Number(p.price_kobo || 0),
+          p.sale_price_kobo !== null && p.sale_price_kobo !== undefined ? Number(p.sale_price_kobo) : null,
+          Number(p.is_published ?? 1),
+          Number(p.is_featured ?? 0),
+          Number(p.is_new_drop ?? 0),
+          p.details_json ? String(p.details_json) : null,
+          String(p.created_at || new Date().toISOString()),
+          p.updated_at ? String(p.updated_at) : null
+        );
+      }
+
+      const upImg = db.prepare(`
+        INSERT INTO product_images (id, product_id, image_url, alt_text, is_primary, is_alternate, sort_order)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          image_url = excluded.image_url,
+          alt_text = excluded.alt_text,
+          is_primary = excluded.is_primary,
+          is_alternate = excluded.is_alternate,
+          sort_order = excluded.sort_order
+      `);
+      for (const im of imgRes.rows) {
+        upImg.run(
+          String(im.id),
+          String(im.product_id),
+          String(im.image_url),
+          String(im.alt_text || ''),
+          Number(im.is_primary ?? 0),
+          Number(im.is_alternate ?? 0),
+          Number(im.sort_order ?? 0)
+        );
+      }
+
+      const upVar = db.prepare(`
+        INSERT INTO product_variants (id, product_id, size, color, stock_quantity, sku, price_override_kobo)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          size = excluded.size,
+          color = excluded.color,
+          stock_quantity = excluded.stock_quantity,
+          sku = excluded.sku,
+          price_override_kobo = excluded.price_override_kobo
+      `);
+      for (const v of varRes.rows) {
+        upVar.run(
+          String(v.id),
+          String(v.product_id),
+          String(v.size || 'L'),
+          v.color ? String(v.color) : null,
+          Number(v.stock_quantity ?? 0),
+          String(v.sku || `SKU-${v.id}`),
+          v.price_override_kobo !== null && v.price_override_kobo !== undefined ? Number(v.price_override_kobo) : null
+        );
+      }
+
+      db.exec('COMMIT;');
+    } catch (innerErr) {
+      db.exec('ROLLBACK;');
+      throw innerErr;
+    }
+  } catch (err) {
+    console.warn('Could not sync Turso catalog to local SQLite:', err);
+  }
 }
 
 // -------------------------------------------------------------
@@ -1324,18 +1452,40 @@ export function createOrderWithItems(orderData: {
       }
     }
 
-    // 1. Verify and deduct stock for each variant
+    // 1. Verify and deduct stock for ready-stock items (made-to-order / pre-order pieces don't require warehouse stock)
     for (const item of orderData.items) {
-      const variantRow = db.prepare('SELECT stock_quantity FROM product_variants WHERE id = ?').get(item.variantId) as { stock_quantity: number } | undefined;
+      const variantRow = db
+        .prepare(
+          `SELECT pv.stock_quantity, p.details_json
+           FROM product_variants pv
+           JOIN products p ON p.id = pv.product_id
+           WHERE pv.id = ?`
+        )
+        .get(item.variantId) as { stock_quantity: number; details_json: string | null } | undefined;
       if (!variantRow) {
         throw new Error(`Variant ${item.variantId} not found`);
       }
-      if (variantRow.stock_quantity < item.quantity) {
-        throw new Error(`Insufficient stock for ${item.productNameSnapshot} (${item.variantNameSnapshot}). Available: ${variantRow.stock_quantity}`);
+
+      let orderType = 'ready_stock';
+      if (variantRow.details_json) {
+        try {
+          const d = JSON.parse(variantRow.details_json);
+          if (d?.orderType === 'custom_made' || d?.orderType === 'preorder') {
+            orderType = d.orderType;
+          }
+        } catch {}
       }
 
-      db.prepare('UPDATE product_variants SET stock_quantity = stock_quantity - ? WHERE id = ?').run(item.quantity, item.variantId);
-      queueStockDelta(item.variantId, -item.quantity);
+      if (orderType === 'ready_stock') {
+        if (variantRow.stock_quantity < item.quantity) {
+          throw new Error(`Insufficient stock for ${item.productNameSnapshot} (${item.variantNameSnapshot}). Available: ${variantRow.stock_quantity}`);
+        }
+        db.prepare('UPDATE product_variants SET stock_quantity = stock_quantity - ? WHERE id = ?').run(item.quantity, item.variantId);
+        queueStockDelta(item.variantId, -item.quantity);
+      } else if (variantRow.stock_quantity >= item.quantity) {
+        db.prepare('UPDATE product_variants SET stock_quantity = stock_quantity - ? WHERE id = ?').run(item.quantity, item.variantId);
+        queueStockDelta(item.variantId, -item.quantity);
+      }
     }
 
     // 2. Insert order

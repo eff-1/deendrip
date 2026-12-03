@@ -27,7 +27,7 @@ import {
   Plus,
 } from 'lucide-react';
 import { useTheme } from '@/context/ThemeContext';
-import type { Order } from '@/lib/types';
+import type { Order, StoreCategory } from '@/lib/types';
 import type { AdminPermission } from '@/lib/adminRbac';
 import {
   fmtNaira,
@@ -115,6 +115,7 @@ export default function AdminDashboardClient({
 
   // Products & Inventory state
   const [products, setProducts] = useState<EnterpriseProduct[]>([]);
+  const [categories, setCategories] = useState<StoreCategory[]>([]);
   const [canSeeCost, setCanSeeCost] = useState(false);
   const [productEditorOpen, setProductEditorOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<EnterpriseProduct | null>(null);
@@ -212,6 +213,9 @@ export default function AdminDashboardClient({
     if (res.ok) {
       const d = await res.json();
       setProducts(d.products || []);
+      if (Array.isArray(d.categories)) {
+        setCategories(d.categories);
+      }
       setCanSeeCost(Boolean(d.canSeeCost));
     }
   }, [admin]);
@@ -738,6 +742,7 @@ export default function AdminDashboardClient({
           {activeTab === 'products' && (
             <ProductsCatalogView
               products={products}
+              categories={categories}
               canManage={hasPerm(admin, 'products.manage')}
               onCreateNew={() => {
                 setEditingProduct(null);
@@ -750,6 +755,7 @@ export default function AdminDashboardClient({
               onRefresh={async () => {
                 await Promise.all([loadProducts(), loadInventory(), loadOverview()]);
               }}
+              onCategoriesChanged={setCategories}
               onToast={showToast}
             />
           )}
@@ -902,6 +908,7 @@ export default function AdminDashboardClient({
       <ProductEditorDrawer
         isOpen={productEditorOpen}
         product={editingProduct}
+        categories={categories}
         canManageProducts={hasPerm(admin, 'products.manage')}
         canSeeCost={canSeeCost}
         canDeleteProducts={hasPerm(admin, 'products.delete')}
@@ -909,6 +916,7 @@ export default function AdminDashboardClient({
         onSaved={async () => {
           await Promise.all([loadProducts(), loadInventory(), loadOverview()]);
         }}
+        onCategoriesChanged={setCategories}
         onToast={showToast}
       />
 
