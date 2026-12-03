@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useTheme } from '@/context/ThemeContext';
@@ -131,13 +131,42 @@ export default function AccountModal({
     window.location.href = `/api/auth/google?mode=${mode}&returnUrl=${encodeURIComponent(returnUrl)}`;
   };
 
+  const finalizeSession = useCallback(
+    (finalCust: Customer, message: string, autoClose = false) => {
+      const normalized: Customer = {
+        ...finalCust,
+        fullName: finalCust.fullName || finalCust.name,
+        name: finalCust.name || finalCust.fullName || 'Member',
+      };
+      setCustomer(normalized);
+      setIsCompletingOnboarding(false);
+      setPassword('');
+      setConfirmPassword('');
+      try {
+        localStorage.setItem('deendrip_customer', JSON.stringify(normalized));
+        window.dispatchEvent(
+          new CustomEvent('deendrip:session-changed', { detail: { customer: normalized } })
+        );
+      } catch {}
+      if (onCustomerChange) onCustomerChange(normalized.name);
+      setInfoMsg(null);
+      setSuccessMsg(message);
+      setTimeout(() => {
+        setSuccessMsg(null);
+        if (autoClose) onClose();
+      }, 1400);
+    },
+    [onClose, onCustomerChange]
+  );
+
   // Sync initial tab when modal opens
   useEffect(() => {
-    if (isOpen) {
+    if (!isOpen) return;
+    queueMicrotask(() => {
       setActiveView(initialTab);
       setFieldErrors({});
       setErrorMsg(null);
-    }
+    });
   }, [isOpen, initialTab]);
 
   // Escape key closes modal when OTP is not open
@@ -153,22 +182,24 @@ export default function AccountModal({
   // Hydrate customer session from server HttpOnly cookie + localStorage
   useEffect(() => {
     if (!isOpen) return;
-    try {
-      const stored = localStorage.getItem('deendrip_customer');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        const displayName = parsed.name || parsed.fullName;
-        if (parsed.email && displayName) {
-          setCustomer({ ...parsed, name: displayName });
+    queueMicrotask(() => {
+      try {
+        const stored = localStorage.getItem('deendrip_customer');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          const displayName = parsed.name || parsed.fullName;
+          if (parsed.email && displayName) {
+            setCustomer({ ...parsed, name: displayName });
+          }
         }
+        const wishlist = JSON.parse(localStorage.getItem('deendrip_wishlist') || '[]');
+        setWishlistCount(Array.isArray(wishlist) ? wishlist.length : 0);
+      } catch {
+        // ignore
       }
-      const wishlist = JSON.parse(localStorage.getItem('deendrip_wishlist') || '[]');
-      setWishlistCount(Array.isArray(wishlist) ? wishlist.length : 0);
-    } catch {
-      // ignore
-    }
+    });
 
-    fetch('/api/customer/session')
+    fetch('/api/customer/session', { cache: 'no-store', credentials: 'same-origin' })
       .then(res => (res.ok ? res.json() : null))
       .then(data => {
         if (data?.authenticated && data.customer) {
@@ -179,17 +210,17 @@ export default function AccountModal({
           setCustomer(synced);
           try {
             localStorage.setItem('deendrip_customer', JSON.stringify(synced));
-          } catch { }
+          } catch {}
           if (onCustomerChange) onCustomerChange(synced.name);
         } else if (data && data.authenticated === false) {
           setCustomer(null);
           try {
             localStorage.removeItem('deendrip_customer');
-          } catch { }
+          } catch {}
           if (onCustomerChange) onCustomerChange(null);
         }
       })
-      .catch(() => { });
+      .catch(() => {});
   }, [isOpen, onCustomerChange]);
 
   // Handle Google OAuth return on non-checkout pages
@@ -202,12 +233,14 @@ export default function AccountModal({
     const googleError = params.get('google_error');
 
     if (googleError) {
-      window.history.replaceState({}, '', window.location.pathname);
-      if (googleError === 'access_denied') {
-        setErrorMsg('Google sign-in was cancelled.');
-      } else {
-        setErrorMsg('Google sign-in is temporarily unavailable. Please sign in with your email.');
-      }
+      window.history.replaceState(window.history.state ?? null, '', window.location.pathname);
+      queueMicrotask(() => {
+        if (googleError === 'access_denied') {
+          setErrorMsg('Google sign-in was cancelled.');
+        } else {
+          setErrorMsg('Google sign-in is temporarily unavailable. Please sign in with your email.');
+        }
+      });
     } else if (googleAuth === 'active') {
       const cleanParams = new URLSearchParams(window.location.search);
       cleanParams.delete('google_auth');
@@ -215,9 +248,9 @@ export default function AccountModal({
       const nextUrl = cleanParams.toString()
         ? `${window.location.pathname}?${cleanParams.toString()}`
         : window.location.pathname;
-      window.history.replaceState({}, '', nextUrl);
+      window.history.replaceState(window.history.state ?? null, '', nextUrl);
 
-      fetch('/api/customer/session')
+      fetch('/api/customer/session', { cache: 'no-store', credentials: 'same-origin' })
         .then(res => (res.ok ? res.json() : null))
         .then(data => {
           if (data?.authenticated && data.customer) {
@@ -245,9 +278,9 @@ export default function AccountModal({
             }
           }
         })
-        .catch(() => { });
+        .catch(() => {});
     } else if (googleAuth === 'verify') {
-      window.history.replaceState({}, '', window.location.pathname);
+      window.history.replaceState(window.history.state ?? null, '', window.location.pathname);
       fetch('/api/auth/google/session')
         .then(res => (res.ok ? res.json() : null))
         .then(data => {
@@ -276,30 +309,7 @@ export default function AccountModal({
           setErrorMsg('Failed to verify Google session. Please try again.');
         });
     }
-  }, [isOpen]);
-
-  const finalizeSession = (finalCust: Customer, message: string, autoClose = false) => {
-    const normalized: Customer = {
-      ...finalCust,
-      fullName: finalCust.fullName || finalCust.name,
-      name: finalCust.name || finalCust.fullName || 'Member',
-    };
-    setCustomer(normalized);
-    setIsCompletingOnboarding(false);
-    setPassword('');
-    setConfirmPassword('');
-    try {
-      localStorage.setItem('deendrip_customer', JSON.stringify(normalized));
-      window.dispatchEvent(new CustomEvent('deendrip:session-changed', { detail: { customer: normalized } }));
-    } catch { }
-    if (onCustomerChange) onCustomerChange(normalized.name);
-    setInfoMsg(null);
-    setSuccessMsg(message);
-    setTimeout(() => {
-      setSuccessMsg(null);
-      if (autoClose) onClose();
-    }, 1400);
-  };
+  }, [isOpen, finalizeSession]);
 
   const handleOtpVerified = async (verifiedEmail: string, serverCustomer?: VerifiedCustomerPayload) => {
     setIsOtpOpen(false);

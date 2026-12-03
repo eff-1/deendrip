@@ -68,23 +68,62 @@ interface PendingPaymentSession {
 
 const DRAFT_STORAGE_KEY = 'deendrip_checkout_draft_v2';
 const PENDING_PAYMENT_KEY = 'deendrip_pending_payment_v1';
+const FALLBACK_CHECKOUT_IMAGE = '/assets/brand/deen-drip-logo-black.png';
+
+function safeCheckoutImage(raw: unknown): string {
+  if (typeof raw !== 'string') return FALLBACK_CHECKOUT_IMAGE;
+  const s = raw.trim();
+  if (
+    s.startsWith('/') ||
+    s.startsWith('https://') ||
+    s.startsWith('http://') ||
+    s.startsWith('data:image/')
+  ) {
+    return s;
+  }
+  return FALLBACK_CHECKOUT_IMAGE;
+}
+
+function replaceCheckoutUrlCleanly(cleanPath: string) {
+  if (typeof window === 'undefined') return;
+  window.requestAnimationFrame(() => {
+    try {
+      // Preserve Next.js App Router internal history state (__NA & __PRIVATE_NEXTJS_INTERNALS_TREE)
+      window.history.replaceState(window.history.state ?? null, '', cleanPath);
+    } catch {}
+  });
+}
+
+function broadcastCustomerSession(cust: CustomerSession | null) {
+  if (typeof window === 'undefined') return;
+  try {
+    const payload = cust
+      ? { ...cust, name: cust.fullName || cust.username || 'Member' }
+      : null;
+    window.dispatchEvent(
+      new CustomEvent('deendrip:session-changed', { detail: { customer: payload } })
+    );
+  } catch {}
+}
 
 function getEstimatedTimeline(state: string, deliveryMethod: string = 'standard'): string {
   if (deliveryMethod === 'stockpile') return 'Hold up to 2 months (ship anytime)';
   if (deliveryMethod === 'pau_locker') return '1–3 days after next-day pickup';
   if (deliveryMethod === 'unlisted') return 'Timeline confirmed after checkout';
-  const s = (state || '').toLowerCase();
+  const s = String(state || '').toLowerCase();
   if (s.includes('lagos')) return '24–72 hrs (Fri–Sun orders → Tuesday)';
   return '2–5 working days after courier pickup';
 }
 
 export default function CheckoutPage() {
   const router = useRouter();
-  const { items, itemCount, subtotalKobo, updateQuantity, removeItem, clearCart } = useCart();
+  const { items, itemCount, subtotalKobo, updateQuantity, removeItem, clearCart, isHydrated } = useCart();
   const { theme } = useTheme();
 
   // Customer session & Auth Gate states
   const [customer, setCustomer] = useState<CustomerSession | null>(null);
+  const [isSessionReady, setIsSessionReady] = useState(false);
+  const [isApplyingPromo, setIsApplyingPromo] = useState(false);
   const [isGuestCheckout, setIsGuestCheckout] = useState(false);
   const [authTab, setAuthTab] = useState<'signin' | 'register' | 'forgot' | 'reset'>('signin');
 
@@ -190,20 +229,43 @@ export default function CheckoutPage() {
       : '/assets/brand/deen-drip-logo-black.png';
 
   const applySessionToCheckout = (session: CustomerSession, focusOnboarding = false) => {
-    setCustomer(session);
-    setCustomerName(prev => session.fullName || prev);
-    setCustomerEmail(session.email);
-    const hasSavedAddress = Boolean(session.streetAddress && session.city && session.phone);
+    const cleanFullName = String(session.fullName || '').trim();
+    const cleanEmail = String(session.email || '').trim();
+    const cleanPhone = String(session.phone || '').trim();
+    const cleanStreet = String(session.streetAddress || '').trim();
+    const cleanCity = String(session.city || '').trim();
+    const cleanState = String(session.state || 'Lagos').trim() || 'Lagos';
+
+    const normalizedSession: CustomerSession = {
+      id: session.id ? String(session.id) : undefined,
+      username: session.username ? String(session.username) : undefined,
+      fullName: cleanFullName || 'Valued Customer',
+      email: cleanEmail,
+      phone: cleanPhone,
+      streetAddress: cleanStreet,
+      city: cleanCity,
+      state: cleanState,
+    };
+
+    setCustomer(normalizedSession);
+    if (cleanFullName) {
+      setCustomerName(prev => cleanFullName || prev);
+    }
+    if (cleanEmail) {
+      setCustomerEmail(cleanEmail);
+    }
+
+    const hasSavedAddress = Boolean(cleanStreet && cleanCity && cleanPhone);
     if (hasSavedAddress) {
-      setCustomerPhone(session.phone);
-      setDeliveryAddress(session.streetAddress);
-      setDeliveryCity(session.city);
-      setDeliveryState(session.state || 'Lagos');
+      setCustomerPhone(cleanPhone);
+      setDeliveryAddress(cleanStreet);
+      setDeliveryCity(cleanCity);
+      setDeliveryState(cleanState);
       setDeliveryMode('saved');
     } else {
-      if (session.phone) setCustomerPhone(session.phone);
-      setDeliveryState(session.state || 'Lagos');
-      if (!deliveryCity) setDeliveryCity('Ikeja');
+      if (cleanPhone) setCustomerPhone(cleanPhone);
+      setDeliveryState(cleanState);
+      setDeliveryCity(prev => (String(prev || '').trim() ? prev : 'Ikeja'));
       setDeliveryMode('new');
       if (focusOnboarding) {
         setTimeout(() => {
@@ -212,7 +274,7 @@ export default function CheckoutPage() {
             phoneEl.focus();
             phoneEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
           }
-        }, 220);
+        }, 260);
       }
     }
   };
@@ -220,108 +282,158 @@ export default function CheckoutPage() {
   useEffect(() => {
     unmountedRef.current = false;
 
-    try {
-      const savedDraft = localStorage.getItem(DRAFT_STORAGE_KEY);
-      if (savedDraft) {
-        const d = JSON.parse(savedDraft);
-        if (d.customerName) setCustomerName(d.customerName);
-        if (d.customerEmail) setCustomerEmail(d.customerEmail);
-        if (d.customerPhone) setCustomerPhone(d.customerPhone);
-        if (d.deliveryAddress) setDeliveryAddress(d.deliveryAddress);
-        if (d.deliveryLandmark) setDeliveryLandmark(d.deliveryLandmark);
-        if (d.deliveryCity) setDeliveryCity(d.deliveryCity);
-        if (d.deliveryState) setDeliveryState(d.deliveryState);
-        if (
-          d.deliveryMethod === 'standard' ||
-          d.deliveryMethod === 'stockpile' ||
-          d.deliveryMethod === 'pau_locker' ||
-          d.deliveryMethod === 'unlisted'
-        ) {
-          setDeliveryMethod(d.deliveryMethod);
-        }
-        if (d.appliedPromoCode) {
-          setAppliedPromoCode(d.appliedPromoCode);
-          setPromoInput(d.appliedPromoCode);
-        }
-        if (d.preferredChannel) setPreferredChannel(d.preferredChannel);
-        if (d.isGuestCheckout) setIsGuestCheckout(true);
-      }
-    } catch {}
-
-    try {
-      const rawPending = localStorage.getItem(PENDING_PAYMENT_KEY);
-      if (rawPending) {
-        const parsedPending = JSON.parse(rawPending) as PendingPaymentSession;
-        const ageMs = Date.now() - new Date(parsedPending.createdAt || 0).getTime();
-        if (
-          parsedPending?.orderReference &&
-          parsedPending?.orderAccessToken &&
-          ageMs < 2 * 60 * 60 * 1000
-        ) {
-          setPendingPayment(parsedPending);
-          setIsGuestCheckout(true);
-        } else {
-          localStorage.removeItem(PENDING_PAYMENT_KEY);
-        }
-      }
-    } catch {}
-
-    try {
-      const stored = localStorage.getItem('deendrip_customer');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (parsed.email) {
-          applySessionToCheckout({
-            id: parsed.id,
-            username: parsed.username || parsed.email.split('@')[0],
-            fullName: parsed.fullName || parsed.name || 'Valued Customer',
-            email: parsed.email,
-            phone: parsed.phone || '',
-            streetAddress: parsed.streetAddress || '',
-            city: parsed.city || '',
-            state: parsed.state || 'Lagos',
-          });
-        }
-      }
-    } catch {}
-
     let focusOnboardingAfterGoogle = false;
+    let awaitingGoogleCallbackSession = false;
+
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
-      const googleAuth = params.get('google_auth');
-      const googleError = params.get('google_error');
-      const isOnboarding = params.get('onboarding') === '1';
-
-      if (googleError) {
-        window.history.replaceState({}, '', window.location.pathname);
-        if (googleError === 'access_denied') {
-          setAuthError('Google sign-in was cancelled.');
-        } else {
-          setAuthError('Google sign-in is temporarily unavailable. Please sign in with your email.');
-        }
-      } else if (googleAuth === 'active') {
-        focusOnboardingAfterGoogle = isOnboarding;
-        window.history.replaceState({}, '', window.location.pathname);
+      if (params.get('google_auth') === 'active') {
+        awaitingGoogleCallbackSession = true;
+        focusOnboardingAfterGoogle = params.get('onboarding') === '1';
       }
     }
 
-    fetch('/api/customer/session')
+    queueMicrotask(() => {
+      if (unmountedRef.current) return;
+
+      try {
+        const savedDraft = localStorage.getItem(DRAFT_STORAGE_KEY);
+        if (savedDraft) {
+          const d = JSON.parse(savedDraft);
+          if (d && typeof d === 'object') {
+            if (typeof d.customerName === 'string' && d.customerName) setCustomerName(d.customerName);
+            if (typeof d.customerEmail === 'string' && d.customerEmail) setCustomerEmail(d.customerEmail);
+            if (typeof d.customerPhone === 'string' && d.customerPhone) setCustomerPhone(d.customerPhone);
+            if (typeof d.deliveryAddress === 'string' && d.deliveryAddress) setDeliveryAddress(d.deliveryAddress);
+            if (typeof d.deliveryLandmark === 'string' && d.deliveryLandmark) setDeliveryLandmark(d.deliveryLandmark);
+            if (typeof d.deliveryCity === 'string' && d.deliveryCity) setDeliveryCity(d.deliveryCity);
+            if (typeof d.deliveryState === 'string' && d.deliveryState) setDeliveryState(d.deliveryState);
+            if (
+              d.deliveryMethod === 'standard' ||
+              d.deliveryMethod === 'stockpile' ||
+              d.deliveryMethod === 'pau_locker' ||
+              d.deliveryMethod === 'unlisted'
+            ) {
+              setDeliveryMethod(d.deliveryMethod);
+            }
+            if (typeof d.appliedPromoCode === 'string' && d.appliedPromoCode) {
+              setAppliedPromoCode(d.appliedPromoCode);
+              setPromoInput(d.appliedPromoCode);
+            }
+            if (
+              d.preferredChannel === 'card' ||
+              d.preferredChannel === 'bank_transfer' ||
+              d.preferredChannel === 'opay' ||
+              d.preferredChannel === 'ussd'
+            ) {
+              setPreferredChannel(d.preferredChannel);
+            }
+            if (d.isGuestCheckout === true) setIsGuestCheckout(true);
+          }
+        }
+      } catch {}
+
+      try {
+        const rawPending = localStorage.getItem(PENDING_PAYMENT_KEY);
+        if (rawPending) {
+          const parsedPending = JSON.parse(rawPending) as PendingPaymentSession;
+          const ageMs = Date.now() - new Date(parsedPending?.createdAt || 0).getTime();
+          if (
+            parsedPending?.orderReference &&
+            parsedPending?.orderAccessToken &&
+            ageMs < 2 * 60 * 60 * 1000
+          ) {
+            setPendingPayment(parsedPending);
+            setIsGuestCheckout(true);
+          } else {
+            localStorage.removeItem(PENDING_PAYMENT_KEY);
+          }
+        }
+      } catch {}
+
+      let hydratedLocalCustomer = false;
+      try {
+        const stored = localStorage.getItem('deendrip_customer');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (parsed && typeof parsed.email === 'string' && parsed.email) {
+            hydratedLocalCustomer = true;
+            applySessionToCheckout({
+              id: parsed.id ? String(parsed.id) : undefined,
+              username: String(parsed.username || parsed.email.split('@')[0]),
+              fullName: String(parsed.fullName || parsed.name || 'Valued Customer'),
+              email: String(parsed.email),
+              phone: String(parsed.phone || ''),
+              streetAddress: String(parsed.streetAddress || ''),
+              city: String(parsed.city || ''),
+              state: String(parsed.state || 'Lagos'),
+            });
+          }
+        }
+      } catch {}
+
+      if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search);
+        const googleAuth = params.get('google_auth');
+        const googleError = params.get('google_error');
+
+        if (googleError) {
+          replaceCheckoutUrlCleanly(window.location.pathname);
+          if (googleError === 'access_denied') {
+            setAuthError('Google sign-in was cancelled.');
+          } else {
+            setAuthError('Google sign-in is temporarily unavailable. Please sign in with your email.');
+          }
+        } else if (googleAuth === 'active') {
+          replaceCheckoutUrlCleanly(window.location.pathname);
+        }
+      }
+
+      if (!awaitingGoogleCallbackSession || hydratedLocalCustomer) {
+        setIsSessionReady(true);
+      }
+    });
+
+    fetch('/api/customer/session', {
+      cache: 'no-store',
+      credentials: 'same-origin',
+    })
       .then(res => (res.ok ? res.json() : null))
       .then(data => {
+        if (unmountedRef.current) return;
         if (data?.authenticated && data.customer) {
-          const srv: CustomerSession = data.customer;
+          const srv: CustomerSession = {
+            id: data.customer.id ? String(data.customer.id) : undefined,
+            username: String(data.customer.username || ''),
+            fullName: String(data.customer.fullName || 'Valued Customer'),
+            email: String(data.customer.email || ''),
+            phone: String(data.customer.phone || ''),
+            streetAddress: String(data.customer.streetAddress || ''),
+            city: String(data.customer.city || ''),
+            state: String(data.customer.state || 'Lagos'),
+          };
           applySessionToCheckout(srv, focusOnboardingAfterGoogle);
           try {
-            localStorage.setItem('deendrip_customer', JSON.stringify(srv));
+            localStorage.setItem(
+              'deendrip_customer',
+              JSON.stringify({ ...srv, name: srv.fullName })
+            );
           } catch {}
+          broadcastCustomerSession(srv);
         } else if (data && data.authenticated === false) {
           setCustomer(null);
           try {
             localStorage.removeItem('deendrip_customer');
           } catch {}
+          broadcastCustomerSession(null);
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (!unmountedRef.current) {
+          setIsSessionReady(true);
+        }
+      });
 
     return () => {
       unmountedRef.current = true;
@@ -376,10 +488,14 @@ export default function CheckoutPage() {
       ? serverPromoResult
       : fallbackPromoPreview;
 
+  const safeDeliveryState = String(deliveryState || 'Lagos');
+  const safeDeliveryCity = String(deliveryCity || '');
+  const safeDeliveryAddress = String(deliveryAddress || '');
+
   const shippingResult = calculateOrderShipping({
-    state: deliveryState,
-    city: deliveryCity,
-    address: deliveryAddress,
+    state: safeDeliveryState,
+    city: safeDeliveryCity,
+    address: safeDeliveryAddress,
     subtotalKobo,
     totalWeightKg,
     deliveryMethod,
@@ -399,9 +515,9 @@ export default function CheckoutPage() {
   const currentDraftSignature = JSON.stringify({
     items: items.map(i => `${i.variantId}:${i.quantity}`).sort(),
     email: normalizeEmailInput(customerEmail),
-    state: deliveryState,
-    city: deliveryCity.trim().toLowerCase(),
-    addr: deliveryAddress.trim().toLowerCase(),
+    state: safeDeliveryState,
+    city: safeDeliveryCity.trim().toLowerCase(),
+    addr: safeDeliveryAddress.trim().toLowerCase(),
     method: deliveryMethod,
     promo: appliedPromoCode || '',
     totalKobo,
@@ -510,9 +626,68 @@ export default function CheckoutPage() {
     };
   }, [pendingPayment?.orderReference, pendingPayment?.paymentStatus]);
 
+  // Clear stale pendingPayment automatically if user changed cart items after a previous attempt
+  // MUST sit above all early returns so React Hook call order never varies across renders!
+  useEffect(() => {
+    if (
+      pendingPayment &&
+      items.length > 0 &&
+      pendingPayment.draftSignature &&
+      pendingPayment.draftSignature !== currentDraftSignature &&
+      pendingPayment.paymentStatus !== 'processing'
+    ) {
+      queueMicrotask(() => {
+        if (unmountedRef.current) return;
+        try {
+          localStorage.removeItem(PENDING_PAYMENT_KEY);
+        } catch {}
+        setPendingPayment(null);
+        setRecoveryMessage(null);
+      });
+    }
+  }, [currentDraftSignature, items.length, pendingPayment]);
+
+  if (!isHydrated || !isSessionReady) {
+    return (
+      <div key="dd-checkout-hydrating" className={styles.pageRoot}>
+        <div className={styles.innerWrapper}>
+          <div
+            style={{
+              maxWidth: '480px',
+              margin: '2.5rem auto',
+              padding: '2.25rem 1.75rem',
+              borderRadius: '14px',
+              border: '1px solid var(--border-light)',
+              backgroundColor: 'var(--bg-card)',
+              textAlign: 'center',
+            }}
+            className="dd-section-enter"
+          >
+            <div style={{ display: 'inline-flex', marginBottom: '0.9rem' }}>
+              <span className="dd-spinner" style={{ width: '24px', height: '24px', borderWidth: '2.5px' }} />
+            </div>
+            <p
+              style={{
+                fontSize: '0.88rem',
+                fontWeight: 700,
+                color: 'var(--text-primary)',
+                marginBottom: '0.25rem',
+              }}
+            >
+              Preparing your checkout...
+            </p>
+            <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', margin: 0 }}>
+              Syncing your bag &amp; saved delivery details
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (items.length === 0 && !isOtpOpen && !pendingPayment) {
     return (
-      <div className={styles.emptyContainer}>
+      <div key="dd-checkout-empty" className={styles.emptyContainer}>
         <div className={styles.emptyBox}>
           <h1 className={styles.emptyTitle}>Your shopping bag is empty</h1>
           <p className={styles.emptyText}>
@@ -584,8 +759,12 @@ export default function CheckoutPage() {
 
       const loggedCustomer: CustomerSession = data.customer;
       try {
-        localStorage.setItem('deendrip_customer', JSON.stringify(loggedCustomer));
+        localStorage.setItem(
+          'deendrip_customer',
+          JSON.stringify({ ...loggedCustomer, name: loggedCustomer.fullName })
+        );
       } catch {}
+      broadcastCustomerSession(loggedCustomer);
       applySessionToCheckout(loggedCustomer);
     } catch (err: unknown) {
       setAuthError(err instanceof Error ? err.message : 'Sign in failed');
@@ -602,8 +781,12 @@ export default function CheckoutPage() {
 
     if (otpPurpose === 'step_up' && serverCustomer) {
       try {
-        localStorage.setItem('deendrip_customer', JSON.stringify(serverCustomer));
+        localStorage.setItem(
+          'deendrip_customer',
+          JSON.stringify({ ...serverCustomer, name: serverCustomer.fullName })
+        );
       } catch {}
+      broadcastCustomerSession(serverCustomer);
       applySessionToCheckout(serverCustomer);
       return;
     }
@@ -628,8 +811,12 @@ export default function CheckoutPage() {
 
         const registered: CustomerSession = regJson.customer;
         try {
-          localStorage.setItem('deendrip_customer', JSON.stringify(registered));
+          localStorage.setItem(
+            'deendrip_customer',
+            JSON.stringify({ ...registered, name: registered.fullName })
+          );
         } catch {}
+        broadcastCustomerSession(registered);
         applySessionToCheckout(registered);
       } catch {
         setAuthError('Network error while creating your account. Please try again.');
@@ -816,6 +1003,7 @@ export default function CheckoutPage() {
       setServerPromoResult(null);
       return;
     }
+    setIsApplyingPromo(true);
     try {
       const apiRes = await fetch('/api/promotions/validate', {
         method: 'POST',
@@ -823,7 +1011,7 @@ export default function CheckoutPage() {
         body: JSON.stringify({
           code: candidate,
           subtotalKobo,
-          deliveryState,
+          deliveryState: safeDeliveryState,
           customerEmail,
         }),
       });
@@ -838,7 +1026,7 @@ export default function CheckoutPage() {
       setServerPromoResult(res);
       setPromoFeedback(null);
     } catch {
-      const res = evaluatePromoCode({ code: candidate, subtotalKobo, deliveryState });
+      const res = evaluatePromoCode({ code: candidate, subtotalKobo, deliveryState: safeDeliveryState });
       if (!res.valid) {
         setAppliedPromoCode(null);
         setServerPromoResult(null);
@@ -847,6 +1035,8 @@ export default function CheckoutPage() {
       }
       setAppliedPromoCode(res.normalizedCode);
       setServerPromoResult(res);
+    } finally {
+      setIsApplyingPromo(false);
     }
   };
 
@@ -1068,23 +1258,6 @@ export default function CheckoutPage() {
     }
   };
 
-  // Clear stale pendingPayment automatically if user changed cart items after a previous attempt
-  useEffect(() => {
-    if (
-      pendingPayment &&
-      items.length > 0 &&
-      pendingPayment.draftSignature &&
-      pendingPayment.draftSignature !== currentDraftSignature &&
-      pendingPayment.paymentStatus !== 'processing'
-    ) {
-      try {
-        localStorage.removeItem(PENDING_PAYMENT_KEY);
-      } catch {}
-      setPendingPayment(null);
-      setRecoveryMessage(null);
-    }
-  }, [currentDraftSignature, items.length, pendingPayment]);
-
   const handlePaymentSubmit = async (e?: React.FormEvent | React.MouseEvent) => {
     if (e) e.preventDefault();
     if (submitLockRef.current) return;
@@ -1280,30 +1453,64 @@ export default function CheckoutPage() {
   const isAuthGateView = !customer && !isGuestCheckout;
 
   return (
-    <div className={`${styles.pageRoot} ${isAuthGateView ? styles.pageRootAuth : ''}`}>
+    <div
+      key="dd-checkout-shell"
+      className={`${styles.pageRoot} ${isAuthGateView ? styles.pageRootAuth : ''}`}
+    >
       {/* Paystack V2 InlineJS keeps payment right inside Deen Drip as an in-page modal */}
       <Script src="https://js.paystack.co/v2/inline.js" strategy="afterInteractive" />
 
-      <div className={styles.innerWrapper}>
-        {!isAuthGateView && (
-          <nav className={styles.breadcrumbRow} aria-label="Breadcrumb">
-            <Link href="/" className={styles.breadcrumbLink}>
-              Home
-            </Link>
-            <span>›</span>
-            <Link href="/shop" className={styles.breadcrumbLink}>
-              Shop
-            </Link>
-            <span>›</span>
-            <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>Checkout</span>
-          </nav>
-        )}
+      {isGoogleLoading && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 1400,
+            backgroundColor: 'rgba(8, 10, 16, 0.72)',
+            backdropFilter: 'blur(8px)',
+            WebkitBackdropFilter: 'blur(8px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1.25rem',
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: 'var(--bg-card)',
+              border: '1px solid var(--border-light)',
+              borderRadius: '14px',
+              padding: '1.6rem 2rem',
+              textAlign: 'center',
+              maxWidth: '320px',
+              width: '100%',
+              boxShadow: '0 24px 48px rgba(0, 0, 0, 0.28)',
+            }}
+            className="dd-section-enter"
+          >
+            <div style={{ display: 'inline-flex', marginBottom: '0.75rem' }}>
+              <span className="dd-spinner" style={{ width: '24px', height: '24px', borderWidth: '2.5px' }} />
+            </div>
+            <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '0.2rem' }}>
+              Connecting to Google...
+            </div>
+            <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
+              Returning right back to your checkout
+            </div>
+          </div>
+        </div>
+      )}
 
+      <div className={styles.innerWrapper}>
         {/* ── FLOW 1: Sign In / Sign Up / Guest Gateway (Hidden when OTP modal is active) ── */}
         {isAuthGateView ? (
           isOtpOpen ? null : (
             <div
-              className={`${styles.authGateWrapper} ${
+              key="dd-checkout-auth-gate"
+              translate="no"
+              className={`${styles.authGateWrapper} dd-section-enter ${
                 authTab === 'register' ? styles.authGateWrapperWide : ''
               }`}
             >
@@ -1553,9 +1760,11 @@ export default function CheckoutPage() {
                     <button
                       type="submit"
                       disabled={isAuthLoading}
-                      className={styles.authSubmitBtn}
+                      className={`${styles.authSubmitBtn} ${isAuthLoading ? 'dd-btn-loading' : ''}`}
+                      style={{ gap: '8px' }}
                     >
-                      {isAuthLoading ? 'Signing in...' : 'Sign in'}
+                      {isAuthLoading && <span className="dd-spinner dd-spinner-light" />}
+                      <span>{isAuthLoading ? 'Signing in...' : 'Sign in'}</span>
                     </button>
 
                     <div style={{ marginTop: '0.55rem' }}>
@@ -1835,10 +2044,11 @@ export default function CheckoutPage() {
                     <button
                       type="submit"
                       disabled={isAuthLoading}
-                      className={styles.authSubmitBtn}
-                      style={{ marginTop: '0.9rem' }}
+                      className={`${styles.authSubmitBtn} ${isAuthLoading ? 'dd-btn-loading' : ''}`}
+                      style={{ marginTop: '0.9rem', gap: '8px' }}
                     >
-                      {isAuthLoading ? 'Validating details...' : 'Create account & continue'}
+                      {isAuthLoading && <span className="dd-spinner dd-spinner-light" />}
+                      <span>{isAuthLoading ? 'Validating details...' : 'Create account & continue'}</span>
                     </button>
 
                     <div style={{ marginTop: '0.55rem' }}>
@@ -1887,14 +2097,27 @@ export default function CheckoutPage() {
           )
         ) : (
           /* ── FLOW 2: CLEAN TWO-COLUMN E-COMMERCE CHECKOUT ── */
-          <div className={styles.checkoutLayout}>
-            {/* Left Column: Shipping, Item Details & Clean Payment Methods */}
-            <form
-              id="deendrip-checkout-form"
-              onSubmit={handlePaymentSubmit}
-              noValidate
-              className={styles.leftColumn}
-            >
+          <div key="dd-checkout-active-flow" className="dd-section-enter">
+            <nav className={styles.breadcrumbRow} aria-label="Breadcrumb">
+              <Link href="/" className={styles.breadcrumbLink}>
+                Home
+              </Link>
+              <span>›</span>
+              <Link href="/shop" className={styles.breadcrumbLink}>
+                Shop
+              </Link>
+              <span>›</span>
+              <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>Checkout</span>
+            </nav>
+
+            <div className={styles.checkoutLayout}>
+              {/* Left Column: Shipping, Item Details & Clean Payment Methods */}
+              <form
+                id="deendrip-checkout-form"
+                onSubmit={handlePaymentSubmit}
+                noValidate
+                className={styles.leftColumn}
+              >
               {/* Active Pending Payment Recovery Banner */}
               {pendingPayment && (
                 <div className={styles.recoveryBanner} role="status">
@@ -1983,6 +2206,7 @@ export default function CheckoutPage() {
                     onClick={() => {
                       localStorage.removeItem('deendrip_customer');
                       fetch('/api/customer/session', { method: 'DELETE' }).catch(() => {});
+                      broadcastCustomerSession(null);
                       setCustomer(null);
                       setIsGuestCheckout(false);
                     }}
@@ -2391,8 +2615,8 @@ export default function CheckoutPage() {
                         <Link href={`/products/${item.slug || item.productId}`}>
                           <div className={styles.itemThumb}>
                             <Image
-                              src={item.imageUrl}
-                              alt={item.name}
+                              src={safeCheckoutImage(item.imageUrl)}
+                              alt={item.name || 'Deen Drip Piece'}
                               fill
                               sizes="54px"
                               style={{ objectFit: 'cover' }}
@@ -2567,9 +2791,11 @@ export default function CheckoutPage() {
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className={styles.submitOrderBtn}
+                    className={`${styles.submitOrderBtn} ${isSubmitting ? 'dd-btn-loading' : ''}`}
+                    style={{ gap: '8px' }}
                   >
-                    {isSubmitting ? 'Opening Paystack...' : `Pay ${formatNaira(totalKobo)}`}
+                    {isSubmitting && <span className="dd-spinner dd-spinner-light" />}
+                    <span>{isSubmitting ? 'Opening Paystack...' : `Pay ${formatNaira(totalKobo)}`}</span>
                   </button>
                 </div>
               </section>
@@ -2591,10 +2817,13 @@ export default function CheckoutPage() {
                   />
                   <button
                     type="button"
+                    disabled={isApplyingPromo}
                     onClick={handleApplyPromo}
                     className={styles.promoApplyBtn}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                   >
-                    Apply
+                    {isApplyingPromo && <span className="dd-spinner" style={{ width: '12px', height: '12px' }} />}
+                    <span>{isApplyingPromo ? '...' : 'Apply'}</span>
                   </button>
                 </div>
 
@@ -2662,9 +2891,11 @@ export default function CheckoutPage() {
                   type="button"
                   onClick={handlePaymentSubmit}
                   disabled={isSubmitting}
-                  className={styles.submitOrderBtn}
+                  className={`${styles.submitOrderBtn} ${isSubmitting ? 'dd-btn-loading' : ''}`}
+                  style={{ gap: '8px' }}
                 >
-                  {isSubmitting ? 'Opening Paystack...' : `Pay ${formatNaira(totalKobo)}`}
+                  {isSubmitting && <span className="dd-spinner dd-spinner-light" />}
+                  <span>{isSubmitting ? 'Opening Paystack...' : `Pay ${formatNaira(totalKobo)}`}</span>
                 </button>
 
                 <div className={styles.summaryTrustFooter}>
@@ -2695,6 +2926,7 @@ export default function CheckoutPage() {
                 </div>
               </div>
             </aside>
+            </div>
           </div>
         )}
       </div>

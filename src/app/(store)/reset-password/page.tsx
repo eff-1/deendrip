@@ -5,6 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useTheme } from '@/context/ThemeContext';
+import { useCart } from '@/context/CartContext';
 import PasswordInput from '@/components/PasswordInput';
 import PasswordStrengthMeter from '@/components/PasswordStrengthMeter';
 import { scrollToAlertBanner, scrollToFirstFieldError } from '@/lib/scrollToError';
@@ -18,6 +19,7 @@ function ResetPasswordContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { theme } = useTheme();
+  const { items } = useCart();
 
   const initialEmail = searchParams.get('email') || '';
   const urlToken = searchParams.get('token') || '';
@@ -185,11 +187,11 @@ function ResetPasswordContent() {
             </p>
             <button
               type="button"
-              onClick={() => router.push('/checkout')}
+              onClick={() => router.push(items.length > 0 ? '/checkout' : '/?signin=1')}
               className="btn btn-sky"
               style={{ width: '100%', justifyContent: 'center', height: '46px' }}
             >
-              Continue to Sign In
+              {items.length > 0 ? 'Continue to Checkout Sign In' : 'Continue to Sign In'}
             </button>
           </div>
         ) : (

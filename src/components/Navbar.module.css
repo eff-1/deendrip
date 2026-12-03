@@ -45,22 +45,80 @@
   border-bottom-color: rgba(56, 189, 248, 0.28);
 }
 
-.announcementText {
-  text-align: center;
-  white-space: nowrap;
+.announcementViewport {
+  width: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.announcementMarqueeTrack {
   text-decoration: none;
   color: inherit;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  white-space: nowrap;
   transition: opacity var(--transition-fast);
 }
 
-.announcementText:hover {
+.announcementMarqueeTrack:hover {
   opacity: 0.95;
+}
+
+.announcementSegment {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  white-space: nowrap;
+}
+
+.announcementDuplicateMobile {
+  display: none;
+}
+
+@keyframes ddPromoMarqueeMobile {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@media (max-width: 768px) {
+  .announcementBar {
+    justify-content: flex-start;
+    padding: 0.44rem 2.6rem 0.44rem 0;
+    overflow: hidden;
+  }
+
+  .announcementViewport {
+    justify-content: flex-start;
+    mask-image: linear-gradient(to right, transparent 0%, #000 5%, #000 92%, transparent 100%);
+    -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 5%, #000 92%, transparent 100%);
+  }
+
+  .announcementMarqueeTrack {
+    display: inline-flex;
+    width: max-content;
+    animation: ddPromoMarqueeMobile 16s linear infinite;
+    will-change: transform;
+  }
+
+  .announcementMarqueeTrack:active,
+  .announcementMarqueeTrack:hover {
+    animation-play-state: paused;
+  }
+
+  .announcementSegment {
+    padding-right: 2.5rem;
+  }
+
+  .announcementDuplicateMobile {
+    display: inline-flex;
+  }
 }
 
 .announcementHighlight {

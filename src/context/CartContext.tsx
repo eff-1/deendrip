@@ -13,11 +13,55 @@ interface CartContextType {
   setIsCartOpen: (open: boolean) => void;
   subtotalKobo: number;
   itemCount: number;
+  isHydrated: boolean;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
 const STORAGE_KEY = 'deendrip_cart_v1';
+const FALLBACK_CART_IMAGE = '/assets/brand/deen-drip-logo-black.png';
+
+function normalizeCartImageUrl(raw: unknown): string {
+  if (typeof raw !== 'string') return FALLBACK_CART_IMAGE;
+  const trimmed = raw.trim();
+  if (
+    trimmed.startsWith('/') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('data:image/')
+  ) {
+    return trimmed;
+  }
+  return FALLBACK_CART_IMAGE;
+}
+
+function sanitizeStoredCartItems(raw: unknown): CartItem[] {
+  if (!Array.isArray(raw)) return [];
+  const valid: CartItem[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const item = entry as Partial<CartItem>;
+    if (!item.variantId || !item.productId || !item.name) continue;
+    const priceKobo = Number(item.priceKobo);
+    const quantity = Math.max(1, Math.floor(Number(item.quantity) || 1));
+    const maxStock = Math.max(1, Math.floor(Number(item.maxStock) || 99));
+    if (!Number.isFinite(priceKobo) || priceKobo < 0) continue;
+
+    valid.push({
+      productId: String(item.productId),
+      variantId: String(item.variantId),
+      slug: item.slug ? String(item.slug) : undefined,
+      name: String(item.name),
+      size: String(item.size || 'One Size'),
+      color: item.color ? String(item.color) : undefined,
+      priceKobo,
+      quantity: Math.min(quantity, maxStock),
+      imageUrl: normalizeCartImageUrl(item.imageUrl),
+      maxStock,
+    });
+  }
+  return valid;
+}
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
@@ -25,15 +69,23 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [isMounted, setIsMounted] = useState(false);
 
   useEffect(() => {
-    setIsMounted(true);
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        setItems(JSON.parse(stored));
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      try {
+        const stored = localStorage.getItem(STORAGE_KEY);
+        if (stored) {
+          setItems(sanitizeStoredCartItems(JSON.parse(stored)));
+        }
+      } catch {
+        // Local storage unavailable or malformed
+      } finally {
+        setIsMounted(true);
       }
-    } catch {
-      // Local storage unavailable
-    }
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -46,20 +98,26 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [items, isMounted]);
 
   const addItem = useCallback((newItem: CartItem, openDrawer: boolean = false) => {
+    const safeItem: CartItem = {
+      ...newItem,
+      imageUrl: normalizeCartImageUrl(newItem.imageUrl),
+      maxStock: Math.max(1, Number(newItem.maxStock) || 99),
+    };
     setItems(currentItems => {
-      const existingIndex = currentItems.findIndex(i => i.variantId === newItem.variantId);
+      const existingIndex = currentItems.findIndex(i => i.variantId === safeItem.variantId);
       if (existingIndex > -1) {
         const updated = [...currentItems];
         const currentQty = updated[existingIndex].quantity;
-        const newQty = Math.min(currentQty + newItem.quantity, newItem.maxStock);
+        const newQty = Math.min(currentQty + safeItem.quantity, safeItem.maxStock);
         updated[existingIndex] = {
           ...updated[existingIndex],
           quantity: newQty,
-          slug: newItem.slug || updated[existingIndex].slug,
+          imageUrl: safeItem.imageUrl,
+          slug: safeItem.slug || updated[existingIndex].slug,
         };
         return updated;
       } else {
-        return [...currentItems, newItem];
+        return [...currentItems, safeItem];
       }
     });
     if (openDrawer) {
@@ -105,6 +163,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         setIsCartOpen,
         subtotalKobo,
         itemCount,
+        isHydrated: isMounted,
       }}
     >
       {children}

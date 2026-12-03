@@ -14,7 +14,7 @@ export default function Navbar() {
   const pathname = usePathname();
   const isHomePage = pathname === '/';
 
-  const { itemCount, setIsCartOpen } = useCart();
+  const { itemCount, isCartOpen, setIsCartOpen } = useCart();
   const { theme, toggleTheme } = useTheme();
 
   // Navigation states
@@ -152,7 +152,7 @@ export default function Navbar() {
 
   // Initial customer & announcement storage check + server session sync
   useEffect(() => {
-    fetch('/api/customer/session')
+    fetch('/api/customer/session', { cache: 'no-store', credentials: 'same-origin' })
       .then(res => (res.ok ? res.json() : null))
       .then(data => {
         if (data?.authenticated && data.customer) {
@@ -173,53 +173,79 @@ export default function Navbar() {
       })
       .catch(() => {});
 
-    try {
-      const stored = localStorage.getItem('deendrip_customer');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        setCustomerName(parsed.name || parsed.fullName || null);
+    const handleSessionSync = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ customer?: { name?: string; fullName?: string; username?: string } | null }>).detail;
+      if (detail && 'customer' in detail) {
+        const c = detail.customer;
+        setCustomerName(c ? c.name || c.fullName || c.username || null : null);
       }
+    };
+    window.addEventListener('deendrip:session-changed', handleSessionSync);
 
-      if (typeof window !== 'undefined' && window.location.pathname !== '/checkout') {
-        const params = new URLSearchParams(window.location.search);
-        if (params.has('google_auth') || params.has('google_error')) {
-          setIsAccountOpen(true);
+    let announcementTimer: ReturnType<typeof setTimeout> | null = null;
+    queueMicrotask(() => {
+      try {
+        const stored = localStorage.getItem('deendrip_customer');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          setCustomerName(parsed.name || parsed.fullName || null);
         }
-      }
 
-      // Check if user explicitly cancelled the announcement bar
-      const isCancelled = localStorage.getItem('deendrip_announcement_cancelled') === 'true';
-      if (isCancelled) {
-        setAnnouncementDismissed(true);
-        return;
-      }
+        if (typeof window !== 'undefined' && window.location.pathname !== '/checkout') {
+          const params = new URLSearchParams(window.location.search);
+          if (params.has('google_auth') || params.has('google_error') || params.get('signin') === '1') {
+            setIsAccountOpen(true);
+            if (params.get('signin') === '1') {
+              params.delete('signin');
+              const cleanUrl = params.toString()
+                ? `${window.location.pathname}?${params.toString()}`
+                : window.location.pathname;
+              window.requestAnimationFrame(() => {
+                try {
+                  window.history.replaceState(window.history.state ?? null, '', cleanUrl);
+                } catch {}
+              });
+            }
+          }
+        }
 
-      // If not cancelled: track impressions (up to 2 per session) then 10 minute cooldown
-      const now = Date.now();
-      const lastShown = parseInt(localStorage.getItem('deendrip_announcement_last_shown') || '0', 10);
-      const impressionCount = parseInt(sessionStorage.getItem('deendrip_announcement_impressions') || '0', 10);
-      const tenMinutes = 10 * 60 * 1000;
+        // Check if user explicitly cancelled the announcement bar
+        const isCancelled = localStorage.getItem('deendrip_announcement_cancelled') === 'true';
+        if (isCancelled) {
+          setAnnouncementDismissed(true);
+          return;
+        }
 
-      if (impressionCount >= 2 && (now - lastShown < tenMinutes)) {
-        setAnnouncementDismissed(true);
-        const remaining = Math.max(1000, tenMinutes - (now - lastShown));
-        const timer = setTimeout(() => {
-          sessionStorage.setItem('deendrip_announcement_impressions', '0');
-          setAnnouncementDismissed(false);
+        // If not cancelled: track impressions (up to 2 per session) then 10 minute cooldown
+        const now = Date.now();
+        const lastShown = parseInt(localStorage.getItem('deendrip_announcement_last_shown') || '0', 10);
+        const impressionCount = parseInt(sessionStorage.getItem('deendrip_announcement_impressions') || '0', 10);
+        const tenMinutes = 10 * 60 * 1000;
+
+        if (impressionCount >= 2 && (now - lastShown < tenMinutes)) {
+          setAnnouncementDismissed(true);
+          const remaining = Math.max(1000, tenMinutes - (now - lastShown));
+          announcementTimer = setTimeout(() => {
+            sessionStorage.setItem('deendrip_announcement_impressions', '0');
+            setAnnouncementDismissed(false);
+            setAnnouncementVisible(true);
+          }, remaining);
+          return;
+        }
+
+        // Flash in smoothly 0.9s after loading
+        announcementTimer = setTimeout(() => {
           setAnnouncementVisible(true);
-        }, remaining);
-        return () => clearTimeout(timer);
-      }
+          sessionStorage.setItem('deendrip_announcement_impressions', (impressionCount + 1).toString());
+          localStorage.setItem('deendrip_announcement_last_shown', Date.now().toString());
+        }, 900);
+      } catch {}
+    });
 
-      // Flash in smoothly 1.2s after loading
-      const timer = setTimeout(() => {
-        setAnnouncementVisible(true);
-        sessionStorage.setItem('deendrip_announcement_impressions', (impressionCount + 1).toString());
-        localStorage.setItem('deendrip_announcement_last_shown', Date.now().toString());
-      }, 1200);
-
-      return () => clearTimeout(timer);
-    } catch { }
+    return () => {
+      if (announcementTimer) clearTimeout(announcementTimer);
+      window.removeEventListener('deendrip:session-changed', handleSessionSync);
+    };
   }, []);
 
   // Close account dropdown on outside click or Escape key
@@ -290,33 +316,48 @@ export default function Navbar() {
         />
       )}
 
-      {/* Unified Fixed Navbar Root */}
+      {/* Unified Fixed Navbar Root — slides up cleanly when CartDrawer opens so close button is never blocked */}
       <nav
-        className={`${styles.navbarRoot} ${isScrolled ? styles.navbarScrolled : ''} ${isVisible ? styles.navbarVisible : styles.navbarHidden}`}
+        className={`${styles.navbarRoot} ${isScrolled ? styles.navbarScrolled : ''} ${
+          isVisible && !isCartOpen ? styles.navbarVisible : styles.navbarHidden
+        }`}
       >
-        {/* 1. Top Announcement Bar (In DOM, cleanly hidden via CSS in .navbarScrolled state) */}
+        {/* 1. Top Announcement Bar (Desktop centered · Mobile smooth marquee ticker) */}
         {announcementVisible && !announcementDismissed && liveStoreConfig?.announcementBarEnabled !== false && (
           <div className={styles.announcementBar}>
-            <Link
-              href={liveStoreConfig?.announcementLink || '/vouchers'}
-              className={styles.announcementText}
-              aria-label="View Active Vouchers & Promo Drops"
-            >
-              {liveStoreConfig?.announcementBar ? (
-                <>
-                  <span>{liveStoreConfig.announcementBar}</span>
-                  <span className={styles.announcementAction}> →</span>
-                </>
-              ) : (
-                <>
-                  <span className={styles.announcementHighlight}>FREE LAGOS DELIVERY</span>
-                  <span>ON ORDERS OVER ₦120,000 •</span>
-                  <span className={styles.announcementAction}>
-                    {liveStoreConfig?.promoCount ?? 3} ACTIVE PROMOS LIVE →
+            <div className={styles.announcementViewport}>
+              <Link
+                href={liveStoreConfig?.announcementLink || '/vouchers'}
+                className={styles.announcementMarqueeTrack}
+                aria-label="View Active Vouchers & Promo Drops"
+              >
+                {[0, 1].map(copyIdx => (
+                  <span
+                    key={copyIdx}
+                    className={`${styles.announcementSegment} ${
+                      copyIdx === 1 ? styles.announcementDuplicateMobile : ''
+                    }`}
+                    aria-hidden={copyIdx === 1 ? 'true' : undefined}
+                  >
+                    {liveStoreConfig?.announcementBar ? (
+                      <>
+                        <span>{liveStoreConfig.announcementBar}</span>
+                        <span className={styles.announcementAction}> →</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className={styles.announcementHighlight}>FREE LAGOS DELIVERY</span>
+                        <span>ON ORDERS OVER ₦120,000 •</span>
+                        <span className={styles.announcementAction}>
+                          {liveStoreConfig?.promoCount ?? 3} ACTIVE PROMOS LIVE →
+                        </span>
+                        <span>• NATIONWIDE TRACKED DISPATCH</span>
+                      </>
+                    )}
                   </span>
-                </>
-              )}
-            </Link>
+                ))}
+              </Link>
+            </div>
             <button
               type="button"
               onClick={handleDismissAnnouncement}

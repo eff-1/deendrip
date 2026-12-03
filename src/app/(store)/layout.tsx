@@ -5,6 +5,8 @@ import Footer from '@/components/Footer';
 import CartDrawer from '@/components/CartDrawer';
 import CookieConsentBanner from '@/components/CookieConsentBanner';
 import CustomerOnboardingPrompt from '@/components/CustomerOnboardingPrompt';
+import StoreWelcomeLoader from '@/components/StoreWelcomeLoader';
+import NavigationProgressBar from '@/components/NavigationProgressBar';
 
 export default function StorefrontLayout({
   children,
@@ -13,6 +15,8 @@ export default function StorefrontLayout({
 }>) {
   return (
     <CartProvider>
+      <StoreWelcomeLoader />
+      <NavigationProgressBar />
       <Navbar />
       <CartDrawer />
       <main style={{ flexGrow: 1 }}>{children}</main>

@@ -84,14 +84,14 @@ async function ensureTursoCustomerSchema() {
 
 function rowToCustomer(row: CustomerRow): Customer {
   return {
-    id: row.id,
-    username: row.username,
-    fullName: row.full_name,
-    email: row.email,
-    phone: row.phone,
-    streetAddress: row.street_address,
-    city: row.city,
-    state: row.state,
+    id: String(row.id || ''),
+    username: String(row.username || ''),
+    fullName: String(row.full_name || 'Deen Drip Member'),
+    email: String(row.email || ''),
+    phone: String(row.phone || ''),
+    streetAddress: String(row.street_address || ''),
+    city: String(row.city || ''),
+    state: String(row.state || 'Lagos'),
     sessionVersion: Number(row.session_version || 1),
     authProvider:
       row.auth_provider === 'google'
@@ -100,8 +100,8 @@ function rowToCustomer(row: CustomerRow): Customer {
         ? 'both'
         : 'password',
     hasLocalPassword: row.auth_provider !== 'google',
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    createdAt: String(row.created_at || ''),
+    updatedAt: row.updated_at ? String(row.updated_at) : null,
   };
 }
 

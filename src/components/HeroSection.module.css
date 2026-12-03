@@ -677,24 +677,41 @@
     text-shadow: 0 4px 32px rgba(0, 0, 0, 0.95);
   }
 
-  /* ── Italic Refined Subtitle with Glassmorphic Legibility Capsule ── */
+  /* ── Clean Borderless Editorial Subtitle (No bulky capsule background) ── */
   .heroSubtitleMobileRef {
+    position: relative;
     font-family: var(--font-family-sans);
-    font-style: italic;
-    font-size: 0.8125rem;
+    font-style: normal;
+    font-size: 0.82rem;
     font-weight: 500;
-    line-height: 1.48;
+    line-height: 1.5;
+    letter-spacing: 0.01em;
     color: #f1f5f9;
-    max-width: 290px;
-    margin: 12px auto 0 auto;
+    max-width: 318px;
+    margin: 14px auto 0 auto;
+    padding: 10px 6px 0 6px;
     text-align: center;
-    background: rgba(8, 10, 16, 0.72);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    padding: 6px 16px;
-    border-radius: 9999px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    text-wrap: balance;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    text-shadow: 0 2px 16px rgba(0, 0, 0, 0.95), 0 1px 4px rgba(0, 0, 0, 0.9);
+  }
+
+  .heroSubtitleMobileRef::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 30px;
+    height: 2px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, transparent, #38bdf8, transparent);
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.65);
   }
 
   /* ── Bottom Action Group: Symmetrical breathing room matching top margin ── */
