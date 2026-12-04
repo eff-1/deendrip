@@ -94,7 +94,7 @@ export default function AdminDashboardClient({
     setToast({ msg, isError });
     setTimeout(() => {
       setToast((prev) => (prev?.msg === msg ? null : prev));
-    }, 3800);
+    }, isError ? 7500 : 3800);
   }, []);
 
   // Overview & Range state
