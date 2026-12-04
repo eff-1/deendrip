@@ -198,8 +198,8 @@
 
 .categoryGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: var(--space-4);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-6);
 }
 
 .categoryCard {
@@ -211,7 +211,7 @@
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  padding: var(--space-4);
+  padding: var(--space-6);
   background-color: var(--bg-dark);
   transition: transform var(--transition-fast), border-color var(--transition-fast);
 }
@@ -250,15 +250,15 @@
 
 .catNumber {
   font-family: var(--font-family-mono);
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 700;
   color: var(--accent-vibrant);
-  margin-bottom: 0.18rem;
+  margin-bottom: 0.25rem;
   display: block;
 }
 
 .catName {
-  font-size: 0.95rem;
+  font-size: 1.2rem;
   font-weight: 800;
   line-height: 1.15;
   text-transform: uppercase;

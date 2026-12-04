@@ -228,7 +228,7 @@
 .stageContainer {
   position: relative;
   width: 100%;
-  height: 700px;
+  height: 720px;
   border: 1.5px dashed var(--candle-stage-border);
   border-radius: 4px;
   background: var(--candle-stage-bg);
@@ -304,10 +304,10 @@
 ══════════════════════════════════════════════════════════════════════ */
 .gridTrack {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 24px;
+  grid-template-columns: 1.28fr 1.08fr 0.92fr 0.78fr;
+  gap: 20px;
   height: 100%;
-  padding: 0 40px;
+  padding: 0 36px;
   position: relative;
   z-index: 3;
 }
@@ -377,25 +377,25 @@
    Col 4: Shortest, top is highest, bottom doesn't reach 3
 ══════════════════════════════════════════════════════════════════════ */
 
-/* Col 1 */
-.column:nth-child(1) .wickTop { height: 75px; }
-.column:nth-child(1) .candleCard { height: 490px; }
-.column:nth-child(1) .wickBottom { flex: 1; min-height: 135px; }
+/* Col 1 — Largest & Widest */
+.column:nth-child(1) .wickTop { height: 52px; }
+.column:nth-child(1) .candleCard { height: 525px; }
+.column:nth-child(1) .wickBottom { flex: 1; min-height: 143px; }
 
-/* Col 2 */
-.column:nth-child(2) .wickTop { height: 45px; }
-.column:nth-child(2) .candleCard { height: 420px; }
-.column:nth-child(2) .wickBottom { flex: 1; min-height: 235px; }
+/* Col 2 — Second Tier */
+.column:nth-child(2) .wickTop { height: 38px; }
+.column:nth-child(2) .candleCard { height: 435px; }
+.column:nth-child(2) .wickBottom { flex: 1; min-height: 247px; }
 
-/* Col 3 */
+/* Col 3 — Third Tier */
 .column:nth-child(3) .wickTop { height: 22px; }
 .column:nth-child(3) .candleCard { height: 350px; }
-.column:nth-child(3) .wickBottom { flex: 1; min-height: 328px; }
+.column:nth-child(3) .wickBottom { flex: 1; min-height: 348px; }
 
-/* Col 4 */
+/* Col 4 — Compact Final Tier */
 .column:nth-child(4) .wickTop { height: 10px; }
-.column:nth-child(4) .candleCard { height: 280px; }
-.column:nth-child(4) .wickBottom { flex: 1; min-height: 410px; }
+.column:nth-child(4) .candleCard { height: 275px; }
+.column:nth-child(4) .wickBottom { flex: 1; min-height: 435px; }
 
 /* ══════════════════════════════════════════════════════════════════════
    CANDLE CARD BODY (Product Card)
@@ -456,40 +456,27 @@
   width: 100%;
   min-height: 0;
   overflow: hidden;
-  background: #ffffff;
+  background: #f3f4f6;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .productImage {
-  object-fit: contain;
-  padding: 6px;
+  object-fit: cover;
+  object-position: center;
+  padding: 0;
   transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
 }
 
-/* Card 1: Tshirt - pure contain so sleeves and hem are never cut */
-.column:nth-child(1) .productImage {
-  object-fit: contain;
-  padding: 8px;
-}
-
-/* Card 2: Cargo pants - vertical contain so waist drawstring to cuffs are fully visible */
-.column:nth-child(2) .productImage {
-  object-fit: contain;
-  padding: 4px;
-}
-
-/* Card 3: Baseball jersey - full hanger & graphic display */
-.column:nth-child(3) .productImage {
-  object-fit: contain;
-  padding: 6px;
-}
-
-/* Card 4: Foam trucker cap - full composite trio shot */
+/* Fill each staircase frame cleanly so width & height hierarchy is unmistakable */
+.column:nth-child(1) .productImage,
+.column:nth-child(2) .productImage,
+.column:nth-child(3) .productImage,
 .column:nth-child(4) .productImage {
-  object-fit: contain;
-  padding: 4px;
+  object-fit: cover;
+  object-position: center;
+  padding: 0;
 }
 
 .primaryImage {

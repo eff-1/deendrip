@@ -4,8 +4,7 @@ import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import Image from 'next/image';
 import styles from './StoreWelcomeLoader.module.css';
 
-const WELCOME_TS_KEY = 'deendrip_welcome_ts_v2';
-const COOLDOWN_MS = 10 * 60 * 1000; // Replay smoothly if returning after 10+ minutes or in a fresh tab
+const WELCOME_SEEN_KEY = 'deendrip_welcome_seen_v3';
 
 const subscribeNoop = () => () => {};
 const getClientSnapshot = () => true;
@@ -19,21 +18,18 @@ function shouldPlayWelcome(): boolean {
     if (/bot|crawl|spider|slurp|mediapartners|lighthouse/i.test(ua)) return false;
 
     const path = window.location.pathname || '/';
-    if (path.startsWith('/checkout') || path.startsWith('/order') || path.startsWith('/reset-password')) {
-      return false;
-    }
+    if (path !== '/') return false;
 
     const params = new URLSearchParams(window.location.search);
     if (params.has('google_auth') || params.has('google_error') || params.has('code') || params.has('signin')) {
       return false;
     }
 
-    const lastShown = Number(sessionStorage.getItem(WELCOME_TS_KEY) || '0');
-    if (lastShown > 0 && Date.now() - lastShown < COOLDOWN_MS) {
+    if (sessionStorage.getItem(WELCOME_SEEN_KEY) === '1') {
       return false;
     }
 
-    sessionStorage.setItem(WELCOME_TS_KEY, String(Date.now()));
+    sessionStorage.setItem(WELCOME_SEEN_KEY, '1');
     return true;
   } catch {
     return false;
@@ -42,97 +38,121 @@ function shouldPlayWelcome(): boolean {
 
 export default function StoreWelcomeLoader() {
   const isClient = useSyncExternalStore(subscribeNoop, getClientSnapshot, getServerSnapshot);
-  const [phase, setPhase] = useState<'active' | 'seam' | 'exiting' | 'done'>(() =>
+  const [phase, setPhase] = useState<'active' | 'exiting' | 'done'>(() =>
     typeof window !== 'undefined' && shouldPlayWelcome() ? 'active' : 'done'
   );
-  const [percent, setPercent] = useState(0);
+
+  useEffect(() => {
+    // Remove pre-hydration white shield once React has painted the welcome overlay (or skipped it)
+    try {
+      document.documentElement.removeAttribute('data-welcome-pending');
+    } catch {}
+  }, []);
 
   useEffect(() => {
     if (phase !== 'active') return;
-
-    const start = performance.now();
-    const duration = 1750; // Smooth 1.75s count-up + 0.78s split-shutter reveal (~2.5s total)
-    let rafId = 0;
-
-    const tick = (now: number) => {
-      const elapsed = now - start;
-      const t = Math.min(1, elapsed / duration);
-      // Ease-out cubic curve so progress feels snappy at first and lands crisply on 100%
-      const eased = 1 - Math.pow(1 - t, 2.6);
-      setPercent(Math.min(100, Math.round(eased * 100)));
-
-      if (t < 1) {
-        rafId = window.requestAnimationFrame(tick);
-      } else {
-        setPhase('seam');
-      }
-    };
-
-    rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
+    const t = window.setTimeout(() => setPhase('exiting'), 2100);
+    return () => window.clearTimeout(t);
   }, [phase]);
 
   useEffect(() => {
-    if (phase === 'seam') {
-      const t = window.setTimeout(() => setPhase('exiting'), 180);
-      return () => window.clearTimeout(t);
-    }
-    if (phase === 'exiting') {
-      const t = window.setTimeout(() => setPhase('done'), 800);
-      return () => window.clearTimeout(t);
-    }
+    if (phase !== 'exiting') return;
+    const t = window.setTimeout(() => setPhase('done'), 460);
+    return () => window.clearTimeout(t);
   }, [phase]);
 
   if (!isClient || phase === 'done') {
     return null;
   }
 
-  const stageCaption =
-    percent < 38
-      ? 'Lagos Atelier'
-      : percent < 78
-      ? 'Faith-Driven Streetwear'
-      : 'Wear Your Deen';
-
   return (
     <div
       className={`${styles.root} ${phase === 'exiting' ? styles.rootExiting : ''}`}
       aria-hidden="true"
     >
-      <div className={styles.shutterTop} />
-      <div className={styles.shutterBottom} />
-      <div
-        className={`${styles.horizonSeam} ${
-          phase === 'seam' || phase === 'exiting' ? styles.seamActive : ''
-        }`}
-      />
-      <div className={styles.gridOverlay} />
+      {/* Subtle sky-blue editorial wave accents */}
+      <svg className={styles.waveTopLeft} viewBox="0 0 320 220" fill="none">
+        <path
+          d="M-30 140C40 90 110 40 240 -20L320 -20C210 75 95 145 -30 210Z"
+          fill="rgba(56, 189, 248, 0.16)"
+        />
+        <path
+          d="M-10 185C80 120 175 65 295 0"
+          stroke="rgba(56, 189, 248, 0.35)"
+          strokeWidth="1.5"
+        />
+      </svg>
+
+      <svg className={styles.waveBottomRight} viewBox="0 0 320 220" fill="none">
+        <path
+          d="M350 75C275 130 205 180 75 240L-10 240C105 145 220 75 350 10Z"
+          fill="rgba(56, 189, 248, 0.18)"
+        />
+        <path
+          d="M335 35C240 105 145 160 25 225"
+          stroke="rgba(56, 189, 248, 0.35)"
+          strokeWidth="1.5"
+        />
+      </svg>
 
       <div className={styles.stage}>
-        <div className={styles.eyebrowPill}>
-          <span className={styles.pulseDot} />
-          <span>AW-26 Official Flagship</span>
-        </div>
-
-        <div className={styles.logoBox}>
+        {/* Calligraphy Logo */}
+        <div className={styles.logoWrap}>
           <Image
-            src="/assets/brand/deen-drip-logo-white.png"
+            src="/assets/brand/deen-drip-logo-black.png"
             alt="Deen Drip"
-            width={186}
-            height={52}
+            width={230}
+            height={68}
             priority
-            style={{ height: '42px', width: 'auto', objectFit: 'contain' }}
+            style={{ height: '54px', width: 'auto', objectFit: 'contain' }}
           />
         </div>
 
-        <div className={styles.meterWrap}>
-          <div className={styles.meterTopRow}>
-            <span className={styles.phaseLabel}>{stageCaption}</span>
-            <span className={styles.percentValue}>{String(percent).padStart(2, '0')}%</span>
+        <p className={styles.taglineTop}>FASHION &nbsp;&bull;&nbsp; STREETWEAR &nbsp;&bull;&nbsp; LIFESTYLE</p>
+
+        {/* Studio Cap + Tee Showcase */}
+        <div className={styles.showcaseWrap}>
+          <div className={styles.showcaseCap}>
+            <Image
+              src="/assets/products/trucker-black.webp"
+              alt=""
+              width={160}
+              height={130}
+              priority
+              className={styles.showcaseImg}
+            />
           </div>
-          <div className={styles.progressTrack}>
-            <div className={styles.progressFill} style={{ width: `${percent}%` }} />
+          <div className={styles.showcaseTee}>
+            <Image
+              src="/assets/products/deendrip-vt-shirt-black.jpeg"
+              alt=""
+              width={185}
+              height={150}
+              priority
+              className={styles.showcaseImg}
+            />
           </div>
+        </div>
+
+        {/* Welcome Greeting */}
+        <div className={styles.welcomeBlock}>
+          <span className={styles.welcomeEyebrow}>WELCOME TO</span>
+          <h1 className={styles.welcomeBrand}>Deen Drip</h1>
+          <p className={styles.welcomeSlogan}>Drip Different.</p>
+          <svg className={styles.sloganArc} viewBox="0 0 180 14" fill="none">
+            <path
+              d="M6 10C58 2 122 2 174 9"
+              stroke="#38bdf8"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+            />
+          </svg>
+        </div>
+
+        {/* Minimalist Spinner + Loading */}
+        <div className={styles.spinnerBlock}>
+          <div className={styles.spinnerRing} />
+          <span className={styles.loadingText}>Loading...</span>
         </div>
       </div>
 
@@ -142,7 +162,7 @@ export default function StoreWelcomeLoader() {
         onClick={() => setPhase('exiting')}
         tabIndex={-1}
       >
-        Enter Store →
+        Skip →
       </button>
     </div>
   );

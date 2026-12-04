@@ -418,4 +418,18 @@ input:focus, textarea:focus, select:focus {
   animation: ddSoftSectionEnter 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* Pre-paint shield so Hero/content never flashes before StoreWelcomeLoader mounts on first visit */
+html[data-welcome-pending="1"] body {
+  overflow: hidden;
+}
+
+html[data-welcome-pending="1"]::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  background-color: #ffffff;
+  pointer-events: all;
+}
+
 

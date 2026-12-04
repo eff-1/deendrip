@@ -187,6 +187,17 @@ export default function RootLayout({
                   } else {
                     document.documentElement.setAttribute('data-theme', 'light');
                   }
+                  if (
+                    window.location.pathname === '/' &&
+                    !window.matchMedia('(prefers-reduced-motion: reduce)').matches &&
+                    sessionStorage.getItem('deendrip_welcome_seen_v3') !== '1' &&
+                    window.location.search.indexOf('google_auth') === -1 &&
+                    window.location.search.indexOf('google_error') === -1 &&
+                    window.location.search.indexOf('code=') === -1 &&
+                    window.location.search.indexOf('signin=') === -1
+                  ) {
+                    document.documentElement.setAttribute('data-welcome-pending', '1');
+                  }
                 } catch(e) {}
               })();
             `,

@@ -143,7 +143,7 @@ export default async function HomePage() {
                   src={cat.imageUrl || '/assets/products/deendrip-vt-shirt-black.jpeg'}
                   alt={cat.name}
                   fill
-                  sizes="(max-width: 900px) 33vw, 18vw"
+                  sizes="(max-width: 900px) 33vw, 32vw"
                   className={styles.catImg}
                 />
                 <div className={styles.catOverlay} />
