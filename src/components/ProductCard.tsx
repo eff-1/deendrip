@@ -413,12 +413,12 @@ export default function ProductCard({ product, index }: ProductCardProps) {
                 </div>
               )}
 
-              <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.45fr', gap: 8, marginTop: 4, width: '100%' }}>
                 <button
                   type="button"
                   onClick={() => setBespokeModalOpen(false)}
                   className="btn btn-outline"
-                  style={{ flex: 1 }}
+                  style={{ width: '100%', minWidth: 0, padding: '10px 10px', fontSize: '0.78rem', whiteSpace: 'normal', textAlign: 'center' }}
                 >
                   Cancel
                 </button>
@@ -426,7 +426,7 @@ export default function ProductCard({ product, index }: ProductCardProps) {
                   type="button"
                   onClick={confirmBespokeAdd}
                   className="btn btn-primary"
-                  style={{ flex: 1.5 }}
+                  style={{ width: '100%', minWidth: 0, padding: '10px 10px', fontSize: '0.78rem', whiteSpace: 'normal', textAlign: 'center' }}
                 >
                   Confirm &amp; Add to Bag
                 </button>

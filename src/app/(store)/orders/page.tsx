@@ -143,7 +143,7 @@ function OrdersTrackerContent() {
                             : styles.badgePending
                         }
                       >
-                        Payment: {order.paymentStatus.toUpperCase()}
+                        Payment: {order.paymentStatus === 'paid' ? 'PAID' : 'Pending'}
                       </span>
                       <span
                         className={
@@ -152,7 +152,7 @@ function OrdersTrackerContent() {
                             : styles.badgePending
                         }
                       >
-                        Fulfillment: {order.fulfillmentStatus.toUpperCase()}
+                        {order.fulfillmentStatus === 'delivered' ? 'Delivered' : order.fulfillmentStatus.replace(/_/g, ' ')}
                       </span>
                     </div>
                   </div>
@@ -200,9 +200,9 @@ function OrdersTrackerContent() {
                           {order.deliveryCity}, {order.deliveryState}<br />
                           Phone: {order.customerPhone}
                         </div>
-                        {order.trackingReference && (
-                          <div style={{ marginTop: '0.4rem', fontSize: '0.8rem', color: '#0284c7' }}>
-                            Carrier Tracking: <strong>{order.trackingReference}</strong>
+                        {order.paymentStatus === 'paid' && order.trackingReference && (
+                          <div style={{ marginTop: '0.4rem', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                            Dispatch Ref: <strong>{order.trackingReference}</strong>
                           </div>
                         )}
                       </div>

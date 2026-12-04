@@ -570,11 +570,14 @@
 .modalCard {
   width: 100%;
   max-width: 420px;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  box-sizing: border-box;
   background: #ffffff;
   color: #09090b;
   border: 1px solid #e4e4e7;
   border-radius: 12px;
-  padding: 18px;
+  padding: 16px;
   box-shadow: 0 20px 48px rgba(0, 0, 0, 0.22);
   display: flex;
   flex-direction: column;

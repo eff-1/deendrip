@@ -113,20 +113,24 @@
 /* 6-Digit OTP Input Grid */
 .otpGrid {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   justify-content: center;
   width: 100%;
+  max-width: 100%;
   margin-bottom: 1.25rem;
+  box-sizing: border-box;
 }
 
 .otpDigit {
-  width: 48px;
-  height: 58px;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 48px;
+  height: clamp(46px, 13vw, 56px);
   border: 2px solid var(--border-light, #cbd5e1);
   border-radius: 10px;
   background-color: var(--bg-primary, #f8fafc);
   color: var(--text-primary, #0a0a0c);
-  font-size: 1.6rem;
+  font-size: clamp(1.2rem, 5vw, 1.55rem);
   font-weight: 800;
   text-align: center;
   outline: none;
