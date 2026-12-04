@@ -347,9 +347,15 @@ export default function ProductEditorDrawer({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => null);
       if (!res.ok) {
-        onToast(json?.error || 'Could not save product.', true);
+        const msg =
+          res.status === 401 || res.status === 403
+            ? 'Your admin session expired or lacks permission. Please sign in again.'
+            : res.status === 413
+            ? 'Images or payload are too large. Remove or compress an image and try again.'
+            : json?.error || `Could not save product (Error ${res.status}).`;
+        onToast(msg, true);
         return;
       }
       onToast(
@@ -359,6 +365,14 @@ export default function ProductEditorDrawer({
       );
       await onSaved();
       onClose();
+    } catch (err) {
+      const msg =
+        err instanceof TypeError
+          ? 'Network error — check your internet connection and try again.'
+          : err instanceof Error
+          ? err.message
+          : 'Unexpected error while saving product.';
+      onToast(msg, true);
     } finally {
       setSaving(false);
     }

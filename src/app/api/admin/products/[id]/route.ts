@@ -361,7 +361,18 @@ export async function PATCH(
     return NextResponse.json({ success: true, product: refreshed });
   } catch (error) {
     console.error('Admin PATCH product error:', error);
-    return NextResponse.json({ error: 'Failed to update product.' }, { status: 500 });
+    const raw = error instanceof Error ? error.message : String(error || '');
+    let friendly = 'Could not save product changes.';
+    if (/products\.slug/i.test(raw)) {
+      friendly = 'A product with this URL slug already exists. Change the slug and try again.';
+    } else if (/product_variants\.sku|sku/i.test(raw) && /unique|constraint/i.test(raw)) {
+      friendly = 'Duplicate variant SKU found. Give each size/variant a unique SKU and save again.';
+    } else if (/foreign key/i.test(raw)) {
+      friendly = 'This variant is linked to existing orders and cannot be removed directly. Set its stock to 0 instead.';
+    } else if (raw) {
+      friendly = `Update failed: ${raw.slice(0, 140)}`;
+    }
+    return NextResponse.json({ error: friendly }, { status: 500 });
   }
 }
 
