@@ -456,27 +456,30 @@
   width: 100%;
   min-height: 0;
   overflow: hidden;
-  background: #f3f4f6;
+  background: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .productImage {
-  object-fit: cover;
+  object-fit: contain;
   object-position: center;
-  padding: 0;
+  padding: 6px;
   transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
 }
 
-/* Fill each staircase frame cleanly so width & height hierarchy is unmistakable */
-.column:nth-child(1) .productImage,
+/* Keep full garments & caps uncropped inside each staircase card */
+.column:nth-child(1) .productImage {
+  object-fit: contain;
+  padding: 8px;
+}
+
 .column:nth-child(2) .productImage,
 .column:nth-child(3) .productImage,
 .column:nth-child(4) .productImage {
-  object-fit: cover;
-  object-position: center;
-  padding: 0;
+  object-fit: contain;
+  padding: 4px;
 }
 
 .primaryImage {
@@ -530,15 +533,14 @@
 }
 
 .tagNewDrop {
-  background: var(--candle-tag-color);
-  color: #06080d;
+  background: transparent;
+  color: #525866;
   font-family: var(--font-family-mono);
-  font-size: 0.58rem;
-  font-weight: 800;
+  font-size: 0.62rem;
+  font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  padding: 2px 7px;
-  border-radius: 2px;
+  padding: 0;
 }
 
 .tagSoldOut {

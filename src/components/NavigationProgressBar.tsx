@@ -10,6 +10,7 @@ export default function NavigationProgressBar() {
   const prevPathRef = useRef(pathname);
   const trickleRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const finishTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const imgWaitRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const clearTimers = () => {
     if (trickleRef.current) {
@@ -19,6 +20,10 @@ export default function NavigationProgressBar() {
     if (finishTimerRef.current) {
       clearTimeout(finishTimerRef.current);
       finishTimerRef.current = null;
+    }
+    if (imgWaitRef.current) {
+      clearInterval(imgWaitRef.current);
+      imgWaitRef.current = null;
     }
   };
 
@@ -47,20 +52,21 @@ export default function NavigationProgressBar() {
 
         clearTimers();
         setVisible(true);
-        setProgress(28);
+        setProgress(24);
 
         trickleRef.current = setInterval(() => {
-          setProgress(prev => (prev >= 86 ? prev : prev + (90 - prev) * 0.22));
-        }, 160);
+          setProgress((prev) => (prev >= 84 ? prev : prev + (88 - prev) * 0.16));
+        }, 180);
 
-        // Safety auto-complete if a route only changed search params or finished cached
+        // Safety cap in case of slow network or search-param-only changes
         finishTimerRef.current = setTimeout(() => {
+          clearTimers();
           setProgress(100);
           setTimeout(() => {
             setVisible(false);
             setProgress(0);
           }, 220);
-        }, 2800);
+        }, 4800);
       } catch {
         // Ignore malformed hrefs
       }
@@ -76,17 +82,43 @@ export default function NavigationProgressBar() {
   useEffect(() => {
     if (prevPathRef.current !== pathname) {
       prevPathRef.current = pathname;
-      clearTimers();
-      const t1 = setTimeout(() => {
+
+      const completeNow = () => {
+        clearTimers();
         setProgress(100);
-      }, 0);
-      const t2 = setTimeout(() => {
-        setVisible(false);
-        setProgress(0);
-      }, 240);
+        finishTimerRef.current = setTimeout(() => {
+          setVisible(false);
+          setProgress(0);
+        }, 220);
+      };
+
+      const checkMainImagesLoaded = () => {
+        const imgs = Array.from(document.querySelectorAll('main img')) as HTMLImageElement[];
+        const priorityImgs = imgs.slice(0, 4);
+        if (priorityImgs.length === 0) return true;
+        return priorityImgs.every((img) => img.complete && img.naturalWidth > 0);
+      };
+
+      // Give React one frame to mount new route images, then wait until key preview images finish loading
+      const startCheck = setTimeout(() => {
+        setProgress((prev) => Math.max(prev, 72));
+        if (checkMainImagesLoaded()) {
+          completeNow();
+          return;
+        }
+        imgWaitRef.current = setInterval(() => {
+          if (checkMainImagesLoaded()) {
+            completeNow();
+          }
+        }, 120);
+      }, 60);
+
+      const cap = setTimeout(completeNow, 3600);
+
       return () => {
-        clearTimeout(t1);
-        clearTimeout(t2);
+        clearTimeout(startCheck);
+        clearTimeout(cap);
+        clearTimers();
       };
     }
   }, [pathname]);
@@ -101,7 +133,7 @@ export default function NavigationProgressBar() {
         top: 0,
         left: 0,
         right: 0,
-        height: '3px',
+        height: '2.5px',
         zIndex: 2100,
         pointerEvents: 'none',
         overflow: 'hidden',
@@ -111,9 +143,8 @@ export default function NavigationProgressBar() {
         style={{
           height: '100%',
           width: `${progress}%`,
-          background: 'linear-gradient(90deg, #0284c7 0%, #38bdf8 65%, #7dd3fc 100%)',
-          boxShadow: '0 0 12px rgba(56, 189, 248, 0.8)',
-          transition: progress === 100 ? 'width 0.18s ease-out, opacity 0.22s ease' : 'width 0.22s ease-out',
+          background: 'linear-gradient(90deg, #18181b 0%, #52525b 75%, #a1a1aa 100%)',
+          transition: progress === 100 ? 'width 0.18s ease-out, opacity 0.22s ease' : 'width 0.24s ease-out',
           opacity: progress === 100 ? 0 : 1,
         }}
       />

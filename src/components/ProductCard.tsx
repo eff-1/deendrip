@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import Image from 'next/image';
 import type { Product } from '@/lib/types';
@@ -18,6 +19,10 @@ export default function ProductCard({ product, index }: ProductCardProps) {
   const [isHovered, setIsHovered] = useState(false);
   const [isWishlisted, setIsWishlisted] = useState(false);
   const [justAdded, setJustAdded] = useState(false);
+  const [stockNotice, setStockNotice] = useState('');
+  const [bespokeModalOpen, setBespokeModalOpen] = useState(false);
+  const [modalVariantId, setModalVariantId] = useState(product.variants[0]?.id || '');
+  const [modalNote, setModalNote] = useState('');
 
   const { items, addItem, updateQuantity, removeItem } = useCart();
 
@@ -78,6 +83,12 @@ export default function ProductCard({ product, index }: ProductCardProps) {
     e.preventDefault();
     e.stopPropagation();
     if (isOutOfStock || !product.variants[0]) return;
+    if (isBespokeOrPreorder) {
+      setModalVariantId(product.variants[0].id);
+      setModalNote('');
+      setBespokeModalOpen(true);
+      return;
+    }
     const variant = product.variants[0];
     addItem({
       productId: product.id,
@@ -89,11 +100,36 @@ export default function ProductCard({ product, index }: ProductCardProps) {
       priceKobo: product.priceKobo,
       quantity: 1,
       imageUrl: primaryImage?.imageUrl || '',
-      maxStock: isBespokeOrPreorder ? Math.max(10, variant.stockQuantity) : variant.stockQuantity,
+      maxStock: variant.stockQuantity,
       orderType,
       productionLeadTime: product.productionLeadTime || product.details?.productionLeadTime,
     }, false); // Do NOT pop open drawer!
 
+    setJustAdded(true);
+    setTimeout(() => setJustAdded(false), 900);
+  };
+
+  const confirmBespokeAdd = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const variant = product.variants.find((v) => v.id === modalVariantId) || product.variants[0];
+    if (!variant) return;
+    addItem({
+      productId: product.id,
+      variantId: variant.id,
+      slug: product.slug,
+      name: product.name,
+      size: variant.size,
+      color: variant.color || '',
+      priceKobo: product.priceKobo,
+      quantity: 1,
+      imageUrl: primaryImage?.imageUrl || '',
+      maxStock: Math.max(10, variant.stockQuantity),
+      orderType,
+      productionLeadTime: product.productionLeadTime || product.details?.productionLeadTime || '5–7 business days',
+      customNote: modalNote.trim() || undefined,
+    }, false);
+    setBespokeModalOpen(false);
     setJustAdded(true);
     setTimeout(() => setJustAdded(false), 900);
   };
@@ -107,6 +143,14 @@ export default function ProductCard({ product, index }: ProductCardProps) {
     }
     if (inCartQty < cartItem.maxStock) {
       updateQuantity(cartItem.variantId, inCartQty + 1);
+      setStockNotice('');
+    } else {
+      setStockNotice(
+        cartItem.maxStock === 1
+          ? 'Only 1 left — out of stock'
+          : `Out of stock (max ${cartItem.maxStock})`
+      );
+      setTimeout(() => setStockNotice(''), 2000);
     }
   };
 
@@ -165,9 +209,11 @@ export default function ProductCard({ product, index }: ProductCardProps) {
 
         {/* Badges */}
         <div className={styles.badgeContainer}>
-          {isCustomMade && <span className="badge badge-sky">Custom Made</span>}
-          {isPreorder && <span className="badge badge-sky">Pre-Order</span>}
-          {!isBespokeOrPreorder && product.isNewDrop && <span className="badge badge-sky">New Drop</span>}
+          {isCustomMade && <span className={styles.bespokeTag}>Custom Made</span>}
+          {isPreorder && <span className={styles.bespokeTag}>Pre-Order</span>}
+          {!isBespokeOrPreorder && product.isNewDrop && (index === undefined || index <= 8) && (
+            <span className={styles.newDropText}>New Drop</span>
+          )}
           {isOutOfStock && <span className="badge badge-dark">Sold Out</span>}
         </div>
 
@@ -183,10 +229,10 @@ export default function ProductCard({ product, index }: ProductCardProps) {
           </svg>
         </button>
 
-        {/* Flying tag micro-animation */}
+        {/* Flying tag micro-animation (plain bouncing text) */}
         {justAdded && (
           <div className={styles.flyingTag}>
-            +1 Added to Bag
+            Added to Bag
           </div>
         )}
 
@@ -242,10 +288,10 @@ export default function ProductCard({ product, index }: ProductCardProps) {
               <button
                 type="button"
                 className={styles.stepperPlus}
-                disabled={cartItem ? inCartQty >= cartItem.maxStock : false}
                 onClick={handleIncrease}
                 aria-label="Increase quantity"
-                title="Increase quantity"
+                title={cartItem && inCartQty >= cartItem.maxStock ? 'Out of stock' : 'Increase quantity'}
+                style={cartItem && inCartQty >= cartItem.maxStock ? { opacity: 0.45 } : undefined}
               >
                 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
                   <line x1="12" y1="5" x2="12" y2="19" />
@@ -269,7 +315,126 @@ export default function ProductCard({ product, index }: ProductCardProps) {
             </button>
           )}
         </div>
+        {stockNotice && <div className={styles.stockLimitNotice}>{stockNotice}</div>}
       </div>
+
+      {bespokeModalOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className={styles.modalBackdrop}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setBespokeModalOpen(false);
+            }}
+          >
+            <div
+              className={styles.modalCard}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontSize: '0.7rem', fontWeight: 800, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#d97706' }}>
+                  {isCustomMade ? 'Custom-Made Piece' : 'Pre-Order Drop'} · {product.productionLeadTime || product.details?.productionLeadTime || '5–7 business days'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setBespokeModalOpen(false)}
+                  style={{ background: 'none', border: 'none', fontSize: '1.2rem', cursor: 'pointer', color: 'inherit', padding: '0 4px', lineHeight: 1 }}
+                  aria-label="Close modal"
+                >
+                  ×
+                </button>
+              </div>
+
+              <strong style={{ fontSize: '1rem', lineHeight: 1.3 }}>{product.name}</strong>
+
+              <p style={{ margin: 0, fontSize: '0.84rem', lineHeight: 1.55, opacity: 0.85, borderLeft: '3px solid #d97706', paddingLeft: '0.75rem' }}>
+                {product.customOrderNote ||
+                  product.details?.customOrderNote ||
+                  (isCustomMade
+                    ? 'This piece is tailored after your order is confirmed. Our studio will message you via email & WhatsApp once it is ready for delivery.'
+                    : 'Reserved in our upcoming production batch. We will notify you via email & WhatsApp as soon as your piece is ready to ship.')}
+              </p>
+
+              {product.variants.length > 1 && (
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, marginBottom: 4, textTransform: 'uppercase' }}>
+                    Select Size
+                  </label>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {product.variants.map((v) => (
+                      <button
+                        key={v.id}
+                        type="button"
+                        onClick={() => setModalVariantId(v.id)}
+                        style={{
+                          padding: '5px 10px',
+                          fontSize: '0.76rem',
+                          fontWeight: 700,
+                          borderRadius: 6,
+                          cursor: 'pointer',
+                          border: modalVariantId === v.id ? '1.5px solid currentColor' : '1px solid rgba(128,128,128,0.35)',
+                          background: modalVariantId === v.id ? 'rgba(128,128,128,0.14)' : 'transparent',
+                          color: 'inherit',
+                        }}
+                      >
+                        {v.size}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {(isCustomMade || product.allowCustomNote || product.details?.allowCustomNote) && (
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, marginBottom: 4, textTransform: 'uppercase' }}>
+                    Fit / Tailoring Note (Optional)
+                  </label>
+                  <textarea
+                    rows={2}
+                    maxLength={240}
+                    value={modalNote}
+                    onChange={(e) => setModalNote(e.target.value)}
+                    placeholder="e.g. Height 5'10, relaxed length or sleeve preference"
+                    style={{
+                      width: '100%',
+                      padding: '8px 10px',
+                      borderRadius: 8,
+                      border: '1px solid rgba(128,128,128,0.35)',
+                      background: 'transparent',
+                      color: 'inherit',
+                      fontSize: '0.82rem',
+                    }}
+                  />
+                </div>
+              )}
+
+              <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+                <button
+                  type="button"
+                  onClick={() => setBespokeModalOpen(false)}
+                  className="btn btn-outline"
+                  style={{ flex: 1 }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={confirmBespokeAdd}
+                  className="btn btn-primary"
+                  style={{ flex: 1.5 }}
+                >
+                  Confirm &amp; Add to Bag
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

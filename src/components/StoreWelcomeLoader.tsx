@@ -43,7 +43,6 @@ export default function StoreWelcomeLoader() {
   );
 
   useEffect(() => {
-    // Remove pre-hydration white shield once React has painted the welcome overlay (or skipped it)
     try {
       document.documentElement.removeAttribute('data-welcome-pending');
     } catch {}
@@ -51,13 +50,68 @@ export default function StoreWelcomeLoader() {
 
   useEffect(() => {
     if (phase !== 'active') return;
-    const t = window.setTimeout(() => setPhase('exiting'), 2100);
-    return () => window.clearTimeout(t);
+
+    const minDelayMs = 1500;
+    const maxCapMs = 4500;
+    const startTime = Date.now();
+    let cancelled = false;
+    let exitTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const finishSplash = () => {
+      if (cancelled) return;
+      const elapsed = Date.now() - startTime;
+      const waitMore = Math.max(0, minDelayMs - elapsed);
+      exitTimer = setTimeout(() => {
+        if (!cancelled) setPhase('exiting');
+      }, waitMore);
+    };
+
+    const waitForHeroImages = () => {
+      const heroImgs = Array.from(document.querySelectorAll('main section:first-of-type img')) as HTMLImageElement[];
+      const allLoaded = heroImgs.length > 0 && heroImgs.every((img) => img.complete && img.naturalWidth > 0);
+      if (allLoaded || document.readyState === 'complete') {
+        finishSplash();
+        return true;
+      }
+      return false;
+    };
+
+    if (!waitForHeroImages()) {
+      const poll = setInterval(() => {
+        if (waitForHeroImages()) {
+          clearInterval(poll);
+        }
+      }, 120);
+
+      const onLoad = () => {
+        clearInterval(poll);
+        finishSplash();
+      };
+      window.addEventListener('load', onLoad, { once: true });
+
+      const capTimer = setTimeout(() => {
+        clearInterval(poll);
+        finishSplash();
+      }, maxCapMs);
+
+      return () => {
+        cancelled = true;
+        clearInterval(poll);
+        clearTimeout(capTimer);
+        if (exitTimer) clearTimeout(exitTimer);
+        window.removeEventListener('load', onLoad);
+      };
+    }
+
+    return () => {
+      cancelled = true;
+      if (exitTimer) clearTimeout(exitTimer);
+    };
   }, [phase]);
 
   useEffect(() => {
     if (phase !== 'exiting') return;
-    const t = window.setTimeout(() => setPhase('done'), 460);
+    const t = window.setTimeout(() => setPhase('done'), 420);
     return () => window.clearTimeout(t);
   }, [phase]);
 
@@ -70,31 +124,6 @@ export default function StoreWelcomeLoader() {
       className={`${styles.root} ${phase === 'exiting' ? styles.rootExiting : ''}`}
       aria-hidden="true"
     >
-      {/* Subtle sky-blue editorial wave accents */}
-      <svg className={styles.waveTopLeft} viewBox="0 0 320 220" fill="none">
-        <path
-          d="M-30 140C40 90 110 40 240 -20L320 -20C210 75 95 145 -30 210Z"
-          fill="rgba(56, 189, 248, 0.16)"
-        />
-        <path
-          d="M-10 185C80 120 175 65 295 0"
-          stroke="rgba(56, 189, 248, 0.35)"
-          strokeWidth="1.5"
-        />
-      </svg>
-
-      <svg className={styles.waveBottomRight} viewBox="0 0 320 220" fill="none">
-        <path
-          d="M350 75C275 130 205 180 75 240L-10 240C105 145 220 75 350 10Z"
-          fill="rgba(56, 189, 248, 0.18)"
-        />
-        <path
-          d="M335 35C240 105 145 160 25 225"
-          stroke="rgba(56, 189, 248, 0.35)"
-          strokeWidth="1.5"
-        />
-      </svg>
-
       <div className={styles.stage}>
         {/* Calligraphy Logo */}
         <div className={styles.logoWrap}>
@@ -134,22 +163,14 @@ export default function StoreWelcomeLoader() {
           </div>
         </div>
 
-        {/* Welcome Greeting */}
+        {/* Monochrome Welcome Greeting (no underline) */}
         <div className={styles.welcomeBlock}>
           <span className={styles.welcomeEyebrow}>WELCOME TO</span>
           <h1 className={styles.welcomeBrand}>Deen Drip</h1>
           <p className={styles.welcomeSlogan}>Drip Different.</p>
-          <svg className={styles.sloganArc} viewBox="0 0 180 14" fill="none">
-            <path
-              d="M6 10C58 2 122 2 174 9"
-              stroke="#38bdf8"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-            />
-          </svg>
         </div>
 
-        {/* Minimalist Spinner + Loading */}
+        {/* Minimalist Monochrome Spinner + Loading */}
         <div className={styles.spinnerBlock}>
           <div className={styles.spinnerRing} />
           <span className={styles.loadingText}>Loading...</span>

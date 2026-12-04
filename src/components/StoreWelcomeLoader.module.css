@@ -3,37 +3,19 @@
   inset: 0;
   z-index: 9999;
   background-color: #ffffff;
-  color: #0a0a0c;
+  color: #09090b;
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
   user-select: none;
   opacity: 1;
-  transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1), transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .rootExiting {
   opacity: 0;
-  transform: scale(1.015);
-  pointer-events: none;
-}
-
-.waveTopLeft {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: min(320px, 60vw);
-  height: auto;
-  pointer-events: none;
-}
-
-.waveBottomRight {
-  position: absolute;
-  bottom: 0;
-  right: 0;
-  width: min(320px, 60vw);
-  height: auto;
+  transform: scale(1.01);
   pointer-events: none;
 }
 
@@ -46,7 +28,7 @@
   text-align: center;
   width: min(400px, 90vw);
   padding: 1.5rem 1rem;
-  animation: ddSplashIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: ddSplashIn 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @keyframes ddSplashIn {
@@ -69,7 +51,7 @@
   font-size: 0.68rem;
   font-weight: 600;
   letter-spacing: 0.22em;
-  color: #334155;
+  color: #3f3f46;
   text-transform: uppercase;
 }
 
@@ -88,7 +70,7 @@
   z-index: 2;
   width: 145px;
   transform: translateX(18px) rotate(-4deg);
-  filter: drop-shadow(0 14px 18px rgba(15, 23, 42, 0.14));
+  filter: drop-shadow(0 14px 18px rgba(0, 0, 0, 0.14));
 }
 
 .showcaseTee {
@@ -96,7 +78,7 @@
   z-index: 1;
   width: 165px;
   transform: translateX(-16px) translateY(-6px);
-  filter: drop-shadow(0 14px 18px rgba(15, 23, 42, 0.12));
+  filter: drop-shadow(0 14px 18px rgba(0, 0, 0, 0.12));
 }
 
 .showcaseImg {
@@ -117,7 +99,7 @@
   font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.3em;
-  color: #475569;
+  color: #52525b;
   text-transform: uppercase;
   margin-bottom: 0.2rem;
 }
@@ -132,17 +114,12 @@
 }
 
 .welcomeSlogan {
-  margin: 0.35rem 0 0.25rem;
+  margin: 0.35rem 0 0;
   font-family: var(--font-family-mono, monospace);
   font-size: 0.9rem;
   font-weight: 500;
   letter-spacing: 0.06em;
-  color: #334155;
-}
-
-.sloganArc {
-  width: 132px;
-  height: 12px;
+  color: #3f3f46;
 }
 
 .spinnerBlock {
@@ -156,9 +133,8 @@
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  border: 3px solid #e2e8f0;
-  border-top-color: #0284c7;
-  border-right-color: #38bdf8;
+  border: 2.5px solid #e4e4e7;
+  border-top-color: #09090b;
   animation: ddWelcomeSpin 0.8s linear infinite;
 }
 
@@ -172,7 +148,7 @@
   font-family: var(--font-family-mono, monospace);
   font-size: 0.72rem;
   letter-spacing: 0.08em;
-  color: #475569;
+  color: #52525b;
 }
 
 .skipBtn {
@@ -180,9 +156,9 @@
   right: 1.25rem;
   bottom: 1.25rem;
   z-index: 4;
-  border: 1px solid rgba(15, 23, 42, 0.14);
-  background: rgba(255, 255, 255, 0.85);
-  color: #334155;
+  border: 1px solid rgba(9, 9, 11, 0.16);
+  background: rgba(255, 255, 255, 0.9);
+  color: #27272a;
   font-family: var(--font-family-mono, monospace);
   font-size: 0.68rem;
   font-weight: 600;

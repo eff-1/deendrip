@@ -188,42 +188,41 @@
 
 .categoryPill {
   font-size: 0.65rem;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--accent-primary, #38bdf8);
+  color: var(--text-secondary, #a1a1aa);
   padding: 3px 10px;
   border-radius: 9999px;
-  background: rgba(56, 189, 248, 0.1);
-  border: 1px solid rgba(56, 189, 248, 0.25);
+  background: rgba(128, 128, 128, 0.08);
+  border: 1px solid rgba(128, 128, 128, 0.22);
 }
 
 [data-theme="light"] .categoryPill {
-  color: #0284c7;
-  background: #e0f2fe;
-  border-color: #bae6fd;
+  color: #3f3f46;
+  background: #f4f4f5;
+  border-color: #e4e4e7;
 }
 
 .newDropBadge {
-  font-size: 0.62rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-  background: var(--accent-primary, #38bdf8);
-  color: #050811;
-  padding: 3px 8px;
-  border-radius: 9999px;
+  background: transparent;
+  color: var(--text-secondary, #a1a1aa);
+  padding: 0;
 }
 
 .preOrderBadge {
-  font-size: 0.62rem;
+  font-size: 0.64rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  background: #f59e0b;
-  color: #050811;
-  padding: 3px 8px;
-  border-radius: 9999px;
+  background: transparent;
+  color: #d97706;
+  border: none;
+  padding: 0;
 }
 
 .title {

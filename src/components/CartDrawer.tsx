@@ -151,7 +151,7 @@ export default function CartDrawer() {
                           fontWeight: 700,
                           letterSpacing: '0.06em',
                           textTransform: 'uppercase',
-                          color: item.orderType === 'custom_made' ? '#8b5e3c' : '#1d4ed8',
+                          color: '#d97706',
                           marginTop: '3px',
                         }}
                       >
@@ -181,10 +181,17 @@ export default function CartDrawer() {
                           onClick={() => updateQuantity(item.variantId, item.quantity + 1)}
                           disabled={item.quantity >= item.maxStock}
                           aria-label="Increase quantity"
+                          title={item.quantity >= item.maxStock ? 'Out of additional stock' : 'Increase quantity'}
                         >
                           +
                         </button>
                       </div>
+
+                      {item.quantity >= item.maxStock && item.orderType !== 'custom_made' && item.orderType !== 'preorder' && (
+                        <span style={{ fontSize: '0.68rem', color: '#b91c1c', fontWeight: 600 }}>
+                          Max stock
+                        </span>
+                      )}
 
                       <button
                         className={styles.removeBtn}

@@ -67,6 +67,7 @@ export default function ProductDetailClient({ product, similarProducts = [] }: P
   const [selectedColor, setSelectedColor] = useState<string>(initialVariant?.color || distinctColors[0] || '');
   const [selectedVariantId, setSelectedVariantId] = useState<string>(initialVariant?.id || '');
   const [customerTailoringNote, setCustomerTailoringNote] = useState('');
+  const [stockLimitMsg, setStockLimitMsg] = useState('');
 
   // Filter variants for currently selected color if product has multiple colors
   const filteredVariants = distinctColors.length > 0 && selectedColor
@@ -311,18 +312,17 @@ export default function ProductDetailClient({ product, similarProducts = [] }: P
           {isBespokeOrPreorder && (
             <div
               style={{
-                padding: '0.9rem 1rem',
-                borderRadius: '10px',
-                backgroundColor: 'rgba(14, 165, 233, 0.08)',
-                border: '1px solid rgba(14, 165, 233, 0.28)',
+                padding: '0.2rem 0 0.2rem 0.85rem',
+                backgroundColor: 'transparent',
+                borderLeft: '3px solid #d97706',
                 marginBottom: '1rem',
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '0.35rem' }}>
-                <strong style={{ fontSize: '0.78rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--accent-primary)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '0.25rem' }}>
+                <strong style={{ fontSize: '0.76rem', textTransform: 'uppercase', letterSpacing: '0.07em', color: '#d97706' }}>
                   {isCustomMade ? 'Tailored & Produced on Order' : 'Pre-Order Production Drop'}
                 </strong>
-                <span style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-primary)' }}>
+                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#b45309' }}>
                   Est. Production: {productionLeadTime}
                 </span>
               </div>
@@ -542,8 +542,21 @@ export default function ProductDetailClient({ product, similarProducts = [] }: P
               <button
                 type="button"
                 className={styles.qtyBtn}
-                onClick={() => setQuantity(Math.min(effectiveMaxStock, quantity + 1))}
-                disabled={quantity >= effectiveMaxStock || isOutOfStock}
+                onClick={() => {
+                  if (!isBespokeOrPreorder && quantity >= effectiveMaxStock) {
+                    setStockLimitMsg(
+                      effectiveMaxStock === 1
+                        ? 'Only 1 piece available — out of additional stock'
+                        : `Only ${effectiveMaxStock} pieces available in stock`
+                    );
+                    setTimeout(() => setStockLimitMsg(''), 2200);
+                    return;
+                  }
+                  setStockLimitMsg('');
+                  setQuantity(Math.min(effectiveMaxStock, quantity + 1));
+                }}
+                disabled={isOutOfStock}
+                style={!isBespokeOrPreorder && quantity >= effectiveMaxStock ? { opacity: 0.45 } : undefined}
                 aria-label="Increase quantity"
               >
                 +
@@ -554,15 +567,10 @@ export default function ProductDetailClient({ product, similarProducts = [] }: P
               type="button"
               onClick={handleAddToCart}
               disabled={isOutOfStock}
-              className={`btn ${addedFeedback ? 'btn-sky' : 'btn-primary'} ${styles.addBtn}`}
+              className={`btn btn-primary ${styles.addBtn}`}
             >
               {addedFeedback ? (
-                <>
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                  Added to Bag
-                </>
+                'Added to Bag'
               ) : isOutOfStock ? (
                 'Sold Out'
               ) : isCustomMade ? (
@@ -586,6 +594,12 @@ export default function ProductDetailClient({ product, similarProducts = [] }: P
               </svg>
             </button>
           </div>
+
+          {stockLimitMsg && (
+            <p style={{ fontSize: '0.76rem', fontWeight: 700, color: '#b91c1c', marginTop: '-0.5rem', marginBottom: '0.75rem' }}>
+              {stockLimitMsg}
+            </p>
+          )}
 
           {/* Accordions */}
           <div className={styles.accordion}>

@@ -58,8 +58,8 @@ const nextConfig: NextConfig = {
   experimental: {
     agentUpgrade: 'security',
     staleTimes: {
-      dynamic: 30,
-      static: 180,
+      dynamic: 300,
+      static: 600,
     },
   },
   async headers() {

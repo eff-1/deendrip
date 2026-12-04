@@ -2640,7 +2640,7 @@ export default function CheckoutPage() {
                                 fontWeight: 700,
                                 letterSpacing: '0.05em',
                                 textTransform: 'uppercase',
-                                color: item.orderType === 'custom_made' ? '#8b5e3c' : '#1d4ed8',
+                                color: '#d97706',
                                 marginTop: '2px',
                               }}
                             >
