@@ -213,13 +213,13 @@
 }
 
 .input:focus {
-  border-color: var(--accent-primary, #0284c7);
-  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.14);
+  border-color: #18181b;
+  box-shadow: 0 0 0 3px rgba(24, 24, 27, 0.1);
 }
 
 :global([data-theme="dark"]) .input:focus {
-  border-color: #38bdf8;
-  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2);
+  border-color: #e4e4e7;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.12);
 }
 
 .inputError {
@@ -287,8 +287,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background-color: var(--accent-primary, #0284c7) !important;
-  border-color: var(--accent-primary, #0284c7) !important;
+  background-color: #18181b !important;
+  border-color: #18181b !important;
   color: #ffffff !important;
   border-radius: 8px !important;
   font-size: 0.85rem;

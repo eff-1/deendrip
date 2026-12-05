@@ -176,15 +176,6 @@ export default function StoreWelcomeLoader() {
           <span className={styles.loadingText}>Loading...</span>
         </div>
       </div>
-
-      <button
-        type="button"
-        className={styles.skipBtn}
-        onClick={() => setPhase('exiting')}
-        tabIndex={-1}
-      >
-        Skip →
-      </button>
     </div>
   );
 }

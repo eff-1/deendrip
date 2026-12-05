@@ -154,14 +154,16 @@
   color: var(--ad-text);
 }
 
-.navItemActive {
-  background: #0a0a0c;
+.navItemActive,
+.navItemActive:hover {
+  background: #18181b;
   color: #ffffff !important;
 }
 
-[data-theme='dark'] .navItemActive {
-  background: #38b6ff;
-  color: #06131f !important;
+:global([data-theme='dark']) .navItemActive,
+:global([data-theme='dark']) .navItemActive:hover {
+  background: #f4f4f5;
+  color: #09090b !important;
 }
 
 .navItemLeft {

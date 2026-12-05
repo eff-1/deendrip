@@ -191,10 +191,10 @@
   gap: 8px;
   white-space: nowrap;
   flex-shrink: 0;
-  padding: 0.65rem 1.4rem;
+  padding: 0.72rem 1.4rem;
   background: transparent;
   border: 1.5px solid var(--candle-btn-border);
-  border-radius: 9999px;
+  border-radius: 4px;
   color: var(--candle-btn-text);
   font-family: var(--font-family-sans);
   font-size: 0.74rem;
@@ -206,9 +206,9 @@
 }
 
 .viewAllTopBtn:hover {
-  background: rgba(56, 189, 248, 0.1);
-  border-color: var(--candle-wick-glow);
-  color: var(--candle-wick-glow);
+  background: #18181b;
+  border-color: #18181b;
+  color: #ffffff;
   transform: translateY(-1px);
 }
 
@@ -743,20 +743,20 @@
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--candle-tag-color);
+  color: var(--candle-btn-text);
   background: transparent;
-  border: 1px solid var(--candle-wick-color);
+  border: 1px solid var(--candle-btn-border);
   padding: 6px 12px;
-  border-radius: 9999px;
+  border-radius: 4px;
   text-decoration: none;
   white-space: nowrap;
   transition: all 0.2s ease;
 }
 
 .plaqueBtn:hover {
-  background: var(--candle-wick-glow);
+  background: #18181b;
   color: #ffffff;
-  border-color: var(--candle-wick-glow);
+  border-color: #18181b;
 }
 
 /* ══════════════════════════════════════════════════════════════════════
@@ -783,22 +783,22 @@
   font-size: 0.65rem;
   font-weight: 700;
   letter-spacing: 0.08em;
-  padding: 6px 12px;
-  border-radius: 9999px;
+  padding: 6px 11px;
+  border-radius: 4px;
   cursor: pointer;
   transition: all 0.2s ease;
 }
 
 .pillActive {
-  background: rgba(56, 189, 248, 0.15);
-  border-color: var(--candle-tag-color);
-  color: var(--candle-tag-color);
+  background: #27272a;
+  border-color: #27272a;
+  color: #ffffff;
 }
 
 :global([data-theme="light"]) .pillActive {
-  background: rgba(2, 132, 199, 0.12);
-  border-color: var(--candle-tag-color);
-  color: var(--candle-tag-color);
+  background: #18181b;
+  border-color: #18181b;
+  color: #ffffff;
 }
 
 .mobileSwipeHint {
