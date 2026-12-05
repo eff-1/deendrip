@@ -287,12 +287,23 @@ export async function PATCH(
         }
       );
 
-      // Delete variants removed in drawer
+      // Delete variants removed in drawer (if referenced by past records, disable & zero stock cleanly)
       for (const oldVar of existing.variants) {
         if (!incomingIds.has(oldVar.id)) {
-          db.prepare('DELETE FROM product_variants WHERE id = ?').run(oldVar.id);
+          try {
+            db.prepare('DELETE FROM product_variants WHERE id = ?').run(oldVar.id);
+          } catch {
+            db.prepare('UPDATE product_variants SET stock_quantity = 0, is_available = 0 WHERE id = ?').run(oldVar.id);
+          }
           if (turso) {
-            await turso.execute({ sql: 'DELETE FROM product_variants WHERE id = ?', args: [oldVar.id] });
+            try {
+              await turso.execute({ sql: 'DELETE FROM product_variants WHERE id = ?', args: [oldVar.id] });
+            } catch {
+              await turso.execute({
+                sql: 'UPDATE product_variants SET stock_quantity = 0, is_available = 0 WHERE id = ?',
+                args: [oldVar.id],
+              });
+            }
           }
         }
       }
@@ -314,8 +325,16 @@ export async function PATCH(
         upsertVar.run(v.id, id, v.size, v.color, v.stockQuantity, v.sku, v.priceOverrideKobo, v.isAvailable, v.imageUrl);
         if (turso) {
           await turso.execute({
-            sql: `INSERT OR REPLACE INTO product_variants (id, product_id, size, color, stock_quantity, sku, price_override_kobo, is_available, image_url)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            sql: `INSERT INTO product_variants (id, product_id, size, color, stock_quantity, sku, price_override_kobo, is_available, image_url)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                  ON CONFLICT(id) DO UPDATE SET
+                    size = excluded.size,
+                    color = excluded.color,
+                    stock_quantity = excluded.stock_quantity,
+                    sku = excluded.sku,
+                    price_override_kobo = excluded.price_override_kobo,
+                    is_available = excluded.is_available,
+                    image_url = excluded.image_url`,
             args: [v.id, id, v.size, v.color, v.stockQuantity, v.sku, v.priceOverrideKobo, v.isAvailable, v.imageUrl],
           });
         }
