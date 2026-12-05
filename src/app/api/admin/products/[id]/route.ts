@@ -221,13 +221,17 @@ export async function PATCH(
         cleanImgs[0].isPrimary = true;
       }
 
-      db.prepare('DELETE FROM product_images WHERE product_id = ?').run(id);
-      const insImg = db.prepare(
-        `INSERT INTO product_images (id, product_id, image_url, alt_text, is_primary, is_alternate, sort_order)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`
-      );
-      for (const img of cleanImgs) {
-        insImg.run(img.id, id, img.imageUrl, img.altText, img.isPrimary ? 1 : 0, img.isAlternate ? 1 : 0, img.sortOrder);
+      try {
+        db.prepare('DELETE FROM product_images WHERE product_id = ?').run(id);
+        const insImg = db.prepare(
+          `INSERT INTO product_images (id, product_id, image_url, alt_text, is_primary, is_alternate, sort_order)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`
+        );
+        for (const img of cleanImgs) {
+          insImg.run(img.id, id, img.imageUrl, img.altText, img.isPrimary ? 1 : 0, img.isAlternate ? 1 : 0, img.sortOrder);
+        }
+      } catch (localImgErr) {
+        if (!turso) throw localImgErr;
       }
 
       if (turso) {
@@ -322,7 +326,11 @@ export async function PATCH(
       `);
 
       for (const v of prepared) {
-        upsertVar.run(v.id, id, v.size, v.color, v.stockQuantity, v.sku, v.priceOverrideKobo, v.isAvailable, v.imageUrl);
+        try {
+          upsertVar.run(v.id, id, v.size, v.color, v.stockQuantity, v.sku, v.priceOverrideKobo, v.isAvailable, v.imageUrl);
+        } catch (localVarErr) {
+          if (!turso) throw localVarErr;
+        }
         if (turso) {
           await turso.execute({
             sql: `INSERT INTO product_variants (id, product_id, size, color, stock_quantity, sku, price_override_kobo, is_available, image_url)
