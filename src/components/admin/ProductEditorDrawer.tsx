@@ -894,7 +894,8 @@ export default function ProductEditorDrawer({
                           className={styles.input}
                           type="number"
                           min="0"
-                          value={v.stockQuantity}
+                          placeholder="0"
+                          value={v.stockQuantity === 0 ? '' : String(v.stockQuantity)}
                           onChange={(e) =>
                             setVariants((prev) =>
                               prev.map((x, i) => (i === idx ? { ...x, stockQuantity: Math.max(0, Number(e.target.value || 0)) } : x))
