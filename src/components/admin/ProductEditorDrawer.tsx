@@ -983,10 +983,17 @@ export default function ProductEditorDrawer({
         {canManageProducts && (
           <div className={styles.drawerFooter}>
             <button type="button" onClick={() => handleSave('draft')} disabled={saving} className={`${styles.btn} ${styles.btnSecondary}`}>
-              Save as Draft
+              {saving ? 'Please wait...' : 'Save as Draft'}
             </button>
-            <button type="button" onClick={() => handleSave()} disabled={saving} className={`${styles.btn} ${styles.btnPrimary}`}>
-              {saving ? 'Saving...' : product ? 'Save Changes' : 'Publish Product'}
+            <button
+              type="button"
+              onClick={() => handleSave()}
+              disabled={saving}
+              className={`${styles.btn} ${styles.btnPrimary} ${saving ? 'dd-btn-loading' : ''}`}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
+            >
+              {saving && <span className="dd-spinner dd-spinner-light" aria-hidden="true" />}
+              <span>{saving ? 'Saving...' : product ? 'Save Changes' : 'Publish Product'}</span>
             </button>
           </div>
         )}

@@ -694,6 +694,17 @@ export default function AdminDashboardClient({
         </header>
 
         <main className={styles.content}>
+          {activeTab === 'overview' && !overview && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 14, marginBottom: 16 }}>
+              {Array.from({ length: 6 }).map((_, idx) => (
+                <div key={idx} className={styles.card} style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div className="dd-shimmer" style={{ width: '55%', height: 12 }} />
+                  <div className="dd-shimmer" style={{ width: '75%', height: 26 }} />
+                  <div className="dd-shimmer" style={{ width: '40%', height: 11 }} />
+                </div>
+              ))}
+            </div>
+          )}
           {activeTab === 'overview' && (
             <OverviewAnalyticsView
               data={overview}
